@@ -242,7 +242,7 @@ kbool is developed with AI assistance. The roles:
 | [`docs/dev/`](docs/dev/README.md) | the development history: plans, ledgers, reviews, coverage notes | [docs/dev/README.md](docs/dev/README.md) |
 
 The design of units and `uses` — every decision, with its reasons — is in the internal design
-notes [kklass/docs/dev/USES_PLAN.md](kklass/docs/dev/USES_PLAN.md).
+notes [kklass/docs/dev/archive/USES_PLAN.md](kklass/docs/dev/archive/USES_PLAN.md).
 
 - [Loading kbool](docs/reference.md#loading-kbool)
 - [Units](docs/reference.md#units)

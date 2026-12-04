@@ -205,7 +205,7 @@ A kcl without `fv.app` (before kcl fv P2) stops each case with rc 2.
 
 ## The image suite
 
-kkore's load image (`kk.image`, `kklass/docs/dev/IMAGE_PLAN.md` §11) with
+kkore's load image (`kk.image`, `kklass/docs/dev/archive/IMAGE_PLAN.md` §11) with
 `kcl/fv.dlg` as the request. A **start** is a fresh process, `bash SCRIPT ROOT`,
 whose script sources `kbool.sh`, runs the load and prints `$EPOCHREALTIME`:
 **launch → return** is that mark minus the time taken before the spawn (bash's

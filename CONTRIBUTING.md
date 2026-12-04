@@ -188,7 +188,8 @@ failed: packages, docker pull), 124 (timeout), and 3 or 4 without a `__GATE__` l
   `#!/usr/bin/env bash`, mode 100755 (on Windows `git update-index --chmod=+x FILE`).
 * **Docs move with the code**: a kcl unit's API and contract are its
   `kcl/<unit>/README.md`; plans, ledgers and coverage notes live under
-  `<repo>/docs/dev/` (`kcl/docs/dev/<unit>/TEST_COVERAGE_NOTES.md`). Examples
+  `<repo>/docs/dev/` (`kcl/docs/dev/<unit>/TEST_COVERAGE_NOTES.md`); a closed plan
+  or ledger moves to `<repo>/docs/dev/archive/` ([the archive rule](docs/dev/README.md#archive-rule)). Examples
   under `<!-- doctest -->` are run by tests (kkore 015, kklass 142). Check links
   with `bash tools/porting/mdlinks.sh`.
 

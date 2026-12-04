@@ -63,7 +63,7 @@ if [ "${BASH_VERSINFO[0]}" -lt "${__KK_BASH_MIN%.*}" ] || {
 fi
 __KK_BASH_OK=1
 
-# The kbool release (kklass/docs/dev/IMAGE_PLAN.md §7.6): the newest `## X.Y.Z`
+# The kbool release (kklass/docs/dev/archive/IMAGE_PLAN.md §7.6): the newest `## X.Y.Z`
 # heading of CHANGELOG.md, bumped with it (CONTRIBUTING.md "Releasing"; a kkore
 # test compares the two). Not exported: a child shell sources kbool.sh itself.
 # A preset exported or integer KBOOL_VERSION (or `set -a`) is turned back into a

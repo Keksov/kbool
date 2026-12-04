@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tools/bench/fvdlgcases.sh ROOT CASE [N] -- one bin/fvdlg process bench case
-# (kcl/docs/dev/fv/P4_DESIGN.md §6.2; kklass/docs/dev/IMAGE_PLAN.md §11 and
+# (kcl/docs/dev/fv/P4_DESIGN.md §6.2; kklass/docs/dev/archive/IMAGE_PLAN.md §11 and
 # stage I5: bin/fvdlg through `kk.image --background`), run by
 # tools/bench/bench.sh (suite `fvdlg`). A SKELETON that P4 stage 4e extends:
 # today every row is launch -> exit of a spawned `bash ROOT/bin/fvdlg

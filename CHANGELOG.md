@@ -140,7 +140,7 @@ point at the change for readers who want the diff.
   configuration chain, declares the namespaces and boots the headered system
   units. `kk.uses tlist` loads a unit by name; `KBOOL_HOME` names the loaded tree.
 * All 26 kcl unit folders became kbool units.
-* The design is [kklass/docs/dev/USES_PLAN.md](kklass/docs/dev/USES_PLAN.md).
+* The design is [kklass/docs/dev/archive/USES_PLAN.md](kklass/docs/dev/archive/USES_PLAN.md).
 
 ### Review rounds 2 to 4 (2026-10-01 .. 2026-10-05)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tools/bench/imgcases.sh ROOT CASE [N] -- one kk.image bench case (kkore's
-# load image, kklass/docs/dev/IMAGE_PLAN.md §11), run in this process by
+# load image, kklass/docs/dev/archive/IMAGE_PLAN.md §11), run in this process by
 # tools/bench/bench.sh. ROOT is a kbool tree (its kbool.sh and kcl/fv.dlg are
 # used). Prints `LABEL MICROSECONDS` lines (one decimal: the mean of the
 # measurement's starts) and `# TEXT` notes, like the other case files.
