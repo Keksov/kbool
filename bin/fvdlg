@@ -128,6 +128,7 @@ if ! source "$__fvdlg_k" || ! kk.image --background fv.dlg; then
     printf 'fvdlg: cannot load kbool fv.dlg (%s)\n' "$__fvdlg_k" >&2
     exit 255
 fi
+__FVDLG_T_LOADED=$EPOCHREALTIME   # the mark `loaded` of --fv-times (fv.dlg writes it; the sourced face has none)
 unset __fvdlg_k
 fv.dlg.main "$@"
 exit

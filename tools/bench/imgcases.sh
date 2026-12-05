@@ -59,6 +59,21 @@
 #              hash), counted from an xtrace (PS4 with $BASHPID: a line with
 #              another pid is a fork; a command word of the main shell that is
 #              a file on PATH is listed too), as kkore/tests/023 does
+#   img-body   the fv.dlg image's body split by kind (tools/bench/imgbody.sh,
+#              its header tells how): in-process source times (us), not starts,
+#              each the mean of N fresh processes that source ROOT/kbool.sh,
+#              then the parts in ONE function as kk._image_hit does:
+#              image.body.whole  the unsplit image sourced (no hooks)
+#              image.body.head / .funcs / .scalars / .arrays / .classes / .tail
+#                                the parts in that order, in one process
+#              image.body.hooks  the settings hooks after them
+#              image.body.arrays.compound, image.body.classes.compound
+#                                another process: arrays and classes with
+#                                every array folded into `X=([k]=v …)`
+#              (whole / split / compound interleaved per start; checked once
+#              per run: the split and the compound load each equal the whole
+#              load -- declare -p of the #V names, declare -f of the image's
+#              functions; a row whose load differs is not printed)
 # N (default 5) = starts per measurement.
 set -u
 ROOT=${1:?usage: imgcases.sh ROOT CASE [N]}
@@ -68,7 +83,7 @@ N=${3:-5}
 [[ -f $ROOT/kbool.sh && -f $ROOT/kcl/fv.dlg/fv.dlg.sh && -f $ROOT/kcl/tstringlist/tstringlist.sh ]] \
     || { echo "imgcases.sh: no kbool.sh, kcl/fv.dlg or kcl/tstringlist in '$ROOT'" >&2; exit 2; }
 [[ -f $ROOT/kkore/kimghit.sh ]] || { echo "imgcases.sh: this kbool has no kk.image (kkore/kimghit.sh)" >&2; exit 2; }
-case $CASE in img-hit|img-chain|img-check|img-miss|img-alt|img-forks) ;; *) echo "imgcases.sh: unknown case '$CASE'" >&2; exit 2 ;; esac
+case $CASE in img-hit|img-chain|img-check|img-miss|img-alt|img-forks|img-body) ;; *) echo "imgcases.sh: unknown case '$CASE'" >&2; exit 2 ;; esac
 unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN VERBOSE_KKLASS __KK_IMG_PROF
 
 # the temp folder: the side's under IMGBENCH_TMP, else our own
@@ -360,5 +375,10 @@ img-forks)
         echo "# image.forks.$m: $forks fork(s)${cmds:+ (${cmds% })}${ext:+; external commands in the main shell: ${ext% }} — $hit"
         rm -f -- "$T"
     done ;;
+img-body)
+    here=${BASH_SOURCE[0]%/*}
+    [[ $here != "${BASH_SOURCE[0]}" ]] || here=.
+    source "$here/imgbody.sh" || { echo "# image.body: no $here/imgbody.sh"; exit 2; }
+    imgbody ;;
 esac
 exit 0

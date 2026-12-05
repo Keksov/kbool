@@ -233,6 +233,10 @@ nonce shows that no start wrote it again.
 | `image.check.dates` | Linux / macOS / BSD: `image.check` with `KBOOL_IMAGE_CHECK=dates` |
 | `image.miss.fvdlg` | a first start with an empty image folder: the normal load, then the writer (one start per measurement); `image.miss.fvdlg.PART` = the writer's own profile (before, load, delta, simulation, text, write, rename, total; through the `__KK_IMG_PROF` seam of `kkore/kimage.sh`) |
 | `image.miss.chain` | the same on top of `kk.uses tstringlist` (`.PART` adds the fresh-process simulation) |
+| `image.body.whole` | in a fresh process after `source kbool.sh`: the fv.dlg image sourced in one function as `kk._image_hit` does (no hooks) — an in-process duration, not a start (`imgbody.sh`) |
+| `image.body.head`, `.funcs`, `.scalars`, `.arrays`, `.classes`, `.tail` | the same image split by kind, the parts sourced in that order in one process: header + `#V` + undo lists; function texts; scalar variables; arrays that are no class tables; class tables (`<Class>_*`) + kklass's globals; readonly flags + kkore registration + hooks list + end mark |
+| `image.body.hooks` | the settings hooks after the parts (`kk._image_hook` per entry) |
+| `image.body.arrays.compound`, `image.body.classes.compound` | another process: those two parts with every array folded into `X=([k]=v …)` (non-plain or empty keys and values with `\r` stay per element, on every runtime; the tail never) — what a compound image format would give; notes check that the split and the compound loads equal the whole load (`declare -p` of the `#V` names, `declare -f` of the functions) |
 | `image.alt.first`, `image.alt.start` | two scripts in two folders alternate over 10 starts (the second folder holds a copy of `fv.dlg.sh`, so its request is another image): the mean of starts 1–2 (the two misses) and of starts 3–10 (hits); a note counts the images written in starts 3–10 (must be 0) |
 
 Derived rows (from the medians, per side): `image.hit.fvdlg / image.load.fvdlg`,
@@ -254,29 +258,62 @@ A kbool without `kk.image` (no `kkore/kimghit.sh`) stops each case with rc 2.
 
 ## The fvdlg suite
 
-`bin/fvdlg` spawned headless (`bash ROOT/bin/fvdlg --fv-headless --fv-keys K
---fv-size 80x24 --fv-out /dev/null WIDGET…`), timed **launch → exit** (bash's
-start and exit included) — an upper bound of launch → first frame, which P4
-stage 4e (`kcl/docs/dev/fv/P4_DESIGN.md` §6.2) will measure itself: this suite
-is the skeleton 4e extends. The command starts through `kk.image --background
-fv.dlg` (kk.image stage I5, IMAGE_PLAN §11). Images live in the image suite's
-temp folder; every background writer is waited for (its marker gone, at most
-150 s; one still running then is stopped and named in a note).
+The rows of `kcl/docs/dev/fv/P4_DESIGN.md` §6.2 (stage 4e); the targets are fixed
+from one CI run of this suite. Three cases:
 
-| row | what is timed (mean of N spawns unless said) |
+* **`dlg-proc`** — `bin/fvdlg` spawned headless (`bash ROOT/bin/fvdlg
+  --fv-headless --fv-keys K --fv-size 80x24 --fv-out /dev/null --fv-times T
+  WIDGET…`). The command's own marks (`--fv-times FILE`, `loaded`, `frame`,
+  `exit`, each `NAME EPOCHREALTIME`) and the launcher's `EPOCHREALTIME` before
+  the spawn and after it returned give the rows. `frame` = right after the
+  first event read of the dialog's modal loop: the first paint of the screen
+  holding the dialog is done, plus one key read from the key file (an
+  infobox: its one paint). Every start of the case runs every row once
+  (interleaved, so noise hits all rows alike); the command starts through
+  `kk.image --background fv.dlg` (kk.image stage I5, IMAGE_PLAN §11), the
+  images live in the image suite's temp folder, every background writer is
+  waited for (its marker gone, at most 150 s; one still running then is
+  stopped and named in a note).
+* **`dlg-miss`** — the first call: `fvdlg.miss`, `fvdlg.miss.write`.
+* **`dlg-inproc`** — one fresh bash that loads fv.dlg once and times N calls
+  per widget (a stand-in for the fvviews harness, see below).
+
+| row | what is timed (mean of N starts or calls unless said) |
 |---|---|
-| `dlg1.proc.WIDGET.image` | a hit (the image warmed first: a first call, its writer waited for, checked valid); WIDGET `msgbox` (Enter), `menu` (Down Enter), `inputbox` (`xy` Enter) |
-| `dlg1.proc.WIDGET` | the same with `KBOOL_IMAGE=off` (the plain load), interleaved |
+| `dlg1.proc.W.image.frame` | launch → the `frame` mark, a hit (the image warmed first: a first call, its writer waited for, checked valid) — the **first frame**, the §6.2 target |
+| `dlg1.proc.W.image` | launch → the launcher's mark after the command returned (bash's exit included): launch → **exit** |
+| `dlg1.proc.W.frame`, `dlg1.proc.W` | the same with `KBOOL_IMAGE=off` (the plain load) |
+| `dlg1.proc.msgbox.image.loaded`, `dlg1.proc.msgbox.loaded` | launch → `loaded` (bash's start and the load or the image) |
+| `dlg1.proc.load` | a fresh bash that sources `kbool.sh` and runs `kk.uses fv.dlg`: launch → its last line |
+| `dlg1.proc.bash` | a fresh `bash empty.sh`: launch → its last line (the reference the ratios use) |
 | `fvdlg.miss` | the first call (an empty image folder): the plain load, the background writer started (one spawn per measurement) — IMG-D10: about the plain load, not the writer's seconds |
 | `fvdlg.miss.write` | from the same launch until the writer has ended (its marker gone) |
+| `dlg1.80x24.W.inproc` | one `fv.dlg.run --fv-headless …` call in the warm process (the application made, the dialog, the keys, everything deleted); one warm-up call first |
+| `dlg1.80x24.W.session` | the same call inside one `fv.dlg.begin` … `fv.dlg.end` (the key file holds N+1 copies of the keys) |
 
-Derived rows: `dlg1.proc.WIDGET.image / dlg1.proc.WIDGET` and
-`fvdlg.miss / dlg1.proc.msgbox`. Target (IMAGE_PLAN §11): the hit's first
-frame ≤ 0.3 s on CI Linux.
+W (spawned rows): `msgbox` (Enter), `menu` (Down Enter), `inputbox` (`xy`
+Enter), `gauge` (stdin `30` `60` from a file, no keys: stdin's end ends it — its
+launch → exit row includes that read, the frame row is the one that matters),
+`textbox` (a 2 KB file, End Enter), `textbox.1m` (a 1,000,000-byte file of
+80-byte lines, End Enter: the load of the text read). In-process rows: `msgbox`,
+`inputbox`, `menu`. A kbool without `--fv-times` (before 4e) gets no `.frame` /
+`.loaded` rows, one without `--gauge` / `--textbox` (before 4d) none of those
+widgets.
+
+Derived rows (from the medians, per side): per widget `dlg1.proc.W.image /
+dlg1.proc.W` and `dlg1.proc.W.image - dlg1.proc.W.image.frame` (ms, first frame
+→ exit); `dlg1.proc.msgbox.image.frame - dlg1.proc.bash` (ms: fv.dlg's own cost
+over a bare bash); `dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame`;
+`fvdlg.miss / dlg1.proc.msgbox`; and, only when the `fvviews` suite ran in the
+same run with `views-list-80` (its `80x24.standin.down` row, the stand-in),
+`dlg1.80x24.W.inproc / 80x24.standin.down` and the same for `.session`
+(§6.2: ≤ 14× / 17× and ≤ 9× / 12×). Targets (§6.2, CI Linux): the first frame
+≤ 0.8 s plain, ≤ 0.3 s with the image.
 
 ```bash
-bash tools/bench/bench.sh --rounds 3 cur=. -- fvdlg
-bash tools/bench/fvdlgcases.sh . dlg-miss                              # one case
+bash tools/bench/bench.sh --rounds 3 cur=. -- fvviews fvdlg
+bash tools/bench/fvdlgcases.sh . dlg-proc 3                            # one case
+bash tools/bench/fvdlgcases.sh . dlg-inproc 3
 ```
 
 ## CI

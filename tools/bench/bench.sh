@@ -26,14 +26,24 @@
 #                     callers, forks): ms per row as fv, then the derived rows
 #                     (hit / load, the chained hit minus tstringlist's load) and
 #                     the notes (forks, writes); its images live in one temp
-#                     folder (mktemp -d), removed at the end
-#            fvdlg -- bin/fvdlg spawned headless (fvdlgcases.sh; a skeleton P4
-#                     stage 4e extends): dlg1.proc.WIDGET.image (a hit) and
-#                     dlg1.proc.WIDGET (KBOOL_IMAGE=off), fvdlg.miss (the first
-#                     call: the background writer started, kk.image stage I5)
-#                     and fvdlg.miss.write (until the writer ends): launch ->
-#                     exit, ms as fv; then the derived rows (hit / plain,
-#                     miss / plain); images in the image suite's temp folder
+#                     folder (mktemp -d), removed at the end; img-body splits
+#                     the image's source time (imgbody.sh): image.body.whole /
+#                     .head / .funcs / .scalars / .arrays / .classes / .tail /
+#                     .hooks and .arrays.compound / .classes.compound (every
+#                     array one compound assignment) -- in-process durations,
+#                     not starts
+#            fvdlg -- bin/fvdlg (fvdlgcases.sh, design §6.2), ms as fv: spawned
+#                     headless, per widget dlg1.proc.W.image (a hit) and
+#                     dlg1.proc.W (KBOOL_IMAGE=off): launch -> exit, and .frame
+#                     (launch -> the first frame, --fv-times); .loaded, the
+#                     load alone (dlg1.proc.load) and a bare bash
+#                     (dlg1.proc.bash); fvdlg.miss (the first call: the
+#                     background writer started) and fvdlg.miss.write (until
+#                     it ends); in one process dlg1.80x24.W.inproc / .session;
+#                     then the derived rows (exit - frame, frame - bash, hit /
+#                     plain, miss / plain, in-process / 80x24.standin.down
+#                     when the fvviews suite ran in the same run); images in
+#                     the image suite's temp folder
 # --n N      calls (call, drift) or actions (fv, fvviews) per measurement;
 #            default 2000 for call and drift, 10 for fv and fvviews, 5 starts
 #            for image and fvdlg.
@@ -48,8 +58,8 @@ CALL_CASES=(plain call1 call14 long inherited nested prop newdel)
 DRIFT_CASES=(drift-short drift-helper drift-nest drift-up drift-newdel)
 FV_CASES=(fv-80 fv-200 fv-resize fv-wide-80 fv-wide-200)
 FVV_CASES=(views-80 views-200 views-overlap-80 views-resize views-p2-80 views-list-80 views-list-200 views-paint-80 views-paint views-dialog-80 views-menu-80)
-IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks)
-FVDLG_CASES=(dlg-proc dlg-miss)
+IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks img-body)
+FVDLG_CASES=(dlg-proc dlg-miss dlg-inproc)
 
 die() { echo "bench.sh: $*" >&2; exit 2; }
 
@@ -188,24 +198,45 @@ med() {
     set -- ${VAL[$1|$2|$3]-}
     if (( $# )); then median "$@"; else RESULT=0; fi
 }
-# fvdlg_derived — the fvdlg suite's derived rows (IMAGE_PLAN §11, stage I5),
-# per side from the medians: the hit / the plain load per widget, and the
-# first call (the background writer started) / the plain load (IMG-D10:
-# about 1, never the writer's seconds)
+# sms TENTHS-OF-US -> RESULT = signed milliseconds with two decimals
+sms() { if (( $1 >= 0 )); then ms "$1"; else ms $(( -$1 )); RESULT="-$RESULT"; fi; }
+# fvdlg_derived — the fvdlg suite's derived rows (design §6.2, IMAGE_PLAN §11),
+# per side from the medians: per widget the image path's exit - first frame
+# (ms) and the hit / the plain load; the first frame minus a bare bash (ms:
+# fv.dlg's own cost) and the image / plain first frame (msgbox); the first
+# call (the background writer started) / the plain load (IMG-D10: about 1,
+# never the writer's seconds); the in-process rows / the fvviews suite's
+# 80x24.standin.down of the same run (only when that row exists)
 fvdlg_derived() {
-    local k w h l m
+    local k w h l m x s d r
     say ""
     say "| derived (medians) | side | value |"
     say "|---|---|---|"
     for (( k = 0; k < ${#NAMES[@]}; k++ )); do
-        for w in msgbox menu inputbox; do
+        for w in msgbox menu inputbox gauge textbox textbox.1m; do
             med dlg-proc "$k" "dlg1.proc.$w.image"; h=$RESULT
             med dlg-proc "$k" "dlg1.proc.$w"; l=$RESULT
+            med dlg-proc "$k" "dlg1.proc.$w.image.frame"; x=$RESULT
             if (( h && l )); then ratio "$l" "$h"; say "| dlg1.proc.$w.image / dlg1.proc.$w | ${NAMES[k]} | $RESULT |"; fi
+            if (( h && x )); then sms $(( h - x )); say "| dlg1.proc.$w.image - dlg1.proc.$w.image.frame (ms: first frame -> exit) | ${NAMES[k]} | $RESULT |"; fi
         done
+        med dlg-proc "$k" dlg1.proc.msgbox.image.frame; x=$RESULT
+        med dlg-proc "$k" dlg1.proc.msgbox.frame; l=$RESULT
+        med dlg-proc "$k" dlg1.proc.bash; s=$RESULT
+        if (( x && s )); then sms $(( x - s )); say "| dlg1.proc.msgbox.image.frame - dlg1.proc.bash (ms: our own cost over a bare bash) | ${NAMES[k]} | $RESULT |"; fi
+        if (( x && l )); then ratio "$l" "$x"; say "| dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame | ${NAMES[k]} | $RESULT |"; fi
         med dlg-miss "$k" fvdlg.miss; m=$RESULT
         med dlg-proc "$k" dlg1.proc.msgbox; l=$RESULT
         if (( m && l )); then ratio "$l" "$m"; say "| fvdlg.miss / dlg1.proc.msgbox | ${NAMES[k]} | $RESULT |"; fi
+        med views-list-80 "$k" 80x24.standin.down; s=$RESULT
+        if (( s )); then
+            for w in msgbox inputbox menu; do
+                for d in inproc session; do
+                    med dlg-inproc "$k" "dlg1.80x24.$w.$d"; r=$RESULT
+                    if (( r )); then ratio "$s" "$r"; say "| dlg1.80x24.$w.$d / 80x24.standin.down | ${NAMES[k]} | $RESULT |"; fi
+                done
+            done
+        fi
     done
 }
 # image_derived — the image suite's derived rows (IMAGE_PLAN §11), per side
@@ -257,9 +288,9 @@ for suite in "${SUITES[@]}"; do
     say ""
     if [[ $suite == fv || $suite == fvviews || $suite == image || $suite == fvdlg ]]; then
         if [[ $suite == fvdlg ]]; then
-            say "### fvdlg: ms per row (a spawned bin/fvdlg: launch -> exit), median of $ROUNDS (min-max)"
+            say "### fvdlg: ms per row (a spawned bin/fvdlg: launch -> first frame / exit; in-process calls), median of $ROUNDS (min-max)"
         elif [[ $suite == image ]]; then
-            say "### image: ms per row (a start: launch -> return), median of $ROUNDS (min-max)"
+            say "### image: ms per row (a start: launch -> return; image.body.*: in-process source times), median of $ROUNDS (min-max)"
         else
             say "### $suite: ms per action, median of $ROUNDS (min-max)"
         fi
