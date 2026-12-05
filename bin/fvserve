@@ -8,9 +8,10 @@
 #     Popen(['fvserve'], stdin=PIPE, stdout=PIPE)     # python
 #     fvserve --in ui.in --out ui.out                 # named pipes
 #
-# Status 0 quit / end of input, 2 a session error, 70 an internal error
-# (the net below), 255 bad options / no terminal / stdin or stdout a
-# terminal (one line on stderr). Nothing is installed: put kbool's bin/ on
+# Status 0 quit / end of input, 2 a session error, 3 the event output gone
+# (a failed write), 70 an internal error (the net below), 129 / 130 / 143
+# SIGHUP / SIGINT (Ctrl+C) / SIGTERM (the terminal restored first), 255 bad
+# options / no terminal / stdin or stdout a terminal (one line on stderr). Nothing is installed: put kbool's bin/ on
 # PATH or call this file by its path (kbool is found as fvdlg finds it).
 #
 # In order (design kcl/docs/dev/fv/P5_DESIGN.md P5-2, P5-13, P5-16, §3, §7):
@@ -25,7 +26,8 @@
 #      (F-P5-3); --out is never created; a protocol fd that is a terminal
 #      is refused (P5-2: a timed read of a console is the ConPTY hang);
 #   5. source kbool.sh, kk.image --background fv.serve (fvdlg's image
-#      path), the fds handed to the unit, then fv.serve.main "$@" as one
+#      path), the fds handed to the unit, SIGPIPE ignored and the INT /
+#      TERM / HUP traps (P5-11), then fv.serve.main "$@" as one
 #      top-level line and fv.serve._net as the next (P5-16: an arithmetic
 #      error drops the rest of main's line; the net restores the terminal,
 #      writes `bye error`, exits 70).
@@ -65,6 +67,7 @@ done
 if [[ ${1-} == --version ]]; then printf '%s\n' 'fvserve 0.1 (kbool fv.serve)'; exit; fi
 if [[ ${1-} == --help ]]; then
     printf '%s\n' 'Usage: fvserve [--in PATH|&N] [--out PATH|&N] [--fv-idle ACTIVE,QUIET]' \
+        '               [--fv-ctrl-c int|key]' \
         '               [--fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE|&N]]' \
         'Free Vision views for any language (kbool fv.serve): command lines on stdin,' \
         'event lines on stdout, the UI on the terminal (FV_TTY, default /dev/tty).' \
@@ -73,6 +76,7 @@ if [[ ${1-} == --help ]]; then
         '  --out PATH|&N     events to PATH (an existing FIFO or file) or the fd N' \
         '                    (--in is opened first, then --out)' \
         '  --fv-idle A,Q     read timeouts in seconds while active / quiet (0.05,0.25)' \
+        '  --fv-ctrl-c key   Ctrl+C comes as a key event (default int: an interrupt)' \
         '  --fv-headless     no terminal (tests, CI): the screen in memory; --fv-size' \
         '                    (80x24), the frames to --fv-out (/dev/null), keys from' \
         '                    --fv-keys (none: only the press / type / click commands)' \
@@ -80,8 +84,9 @@ if [[ ${1-} == --help ]]; then
         'stdin and stdout (or --in / --out) must not be a terminal. TERM empty or' \
         'dumb counts as no terminal unless FVSERVE_FORCE=1. The protocol: hello first,' \
         'bye last; kcl/fv.serve/README.md.' \
-        'Status: 0 quit or end of input, 2 a session error, 70 an internal error,' \
-        '255 bad options, no terminal, stdin or stdout a terminal.'
+        'Status: 0 quit or end of input, 2 a session error, 3 the event output gone,' \
+        '70 an internal error, 129 / 130 / 143 SIGHUP / Ctrl+C / SIGTERM, 255 bad' \
+        'options, no terminal, stdin or stdout a terminal.'
     exit
 fi
 
@@ -151,6 +156,13 @@ fi
 __FVS_TLOADED=$EPOCHREALTIME   # the mark `loaded` (fvdlg's; for 5c-3's start bench)
 __FVS_IFD=$__fvsc_fi __FVS_OFD=$__fvsc_fo
 unset __fvsc_k __fvsc_fi __fvsc_fo
+# (P5-11: a write to a gone client fails instead of killing the process —
+# the session ends, exit 3; INT / TERM / HUP: restored, `bye signal`, the
+# death by the signal — fv.video chains these while the UI is up)
+trap '' PIPE
+trap 'fv.serve._sig INT 2' INT
+trap 'fv.serve._sig TERM 15' TERM
+trap 'fv.serve._sig HUP 1' HUP
 fv.serve.main "$@"
 fv.serve._net
 exit
