@@ -4,9 +4,13 @@
 # command face of kcl/fv.serve; its README has the protocol and the exit
 # codes).
 #
-#     coproc FV { fvserve; }                          # bash, in a script
+#     coproc FV { trap - INT; exec fvserve; }         # bash, in a script
 #     Popen(['fvserve'], stdin=PIPE, stdout=PIPE)     # python
 #     fvserve --in ui.in --out ui.out                 # named pipes
+#
+# (A script's coproc or & child starts with SIGINT ignored, and bash cannot
+# trap a signal ignored at its start: `trap - INT` gives it back first. A
+# client that wants to outlive a Ctrl+C catches SIGINT, never ignores it.)
 #
 # Status 0 quit / end of input, 2 a session error, 3 the event output gone
 # (a failed write), 70 an internal error (the net below), 129 / 130 / 143
@@ -16,6 +20,7 @@
 #
 # In order (design kcl/docs/dev/fv/P5_DESIGN.md P5-2, P5-13, P5-16, §3, §7):
 #   1. the bash check in POSIX syntax (fvdlg's: bash 3.2 or sh get one line);
+#      a closed stdin / stdout then held on /dev/null, read-only;
 #   2. kbool's root from this file's path (a symlink: one readlink fork);
 #   3. --help / --version as the first argument: printed, no load;
 #   4. the guards, before the load: --in / --out taken out of the line;
@@ -47,6 +52,15 @@ case :${SHELLOPTS-}: in
         exit 255 ;;
 esac
 # ---- the end of the bash-3.2-safe prologue ----
+
+# ---- 1b. a closed stdin / stdout held on /dev/null, opened read-only ----
+# Before anything opens a file: a file opened later would take fd 0 / 1
+# (an event write into it would succeed; bash 5.3's ${ ...; } fails without
+# fd 1). Read-only, a write to fd 1 still fails (EBADF): the documented
+# exit 3; stdin reads as its end. Checked by a dup to another fd (`>&1` onto
+# fd 1 itself is a no-op in bash, it never fails).
+{ : 9<&0; } 2>/dev/null || exec 0</dev/null
+{ : 9>&1; } 2>/dev/null || exec 1</dev/null
 
 # ---- 2. the kbool root (fvdlg's rule: this file's folder's parent) ----
 __fvsc_s=${BASH_SOURCE[0]}
@@ -158,11 +172,9 @@ __FVS_IFD=$__fvsc_fi __FVS_OFD=$__fvsc_fo
 unset __fvsc_k __fvsc_fi __fvsc_fo
 # (P5-11: a write to a gone client fails instead of killing the process —
 # the session ends, exit 3; INT / TERM / HUP: restored, `bye signal`, the
-# death by the signal — fv.video chains these while the UI is up)
-trap '' PIPE
-trap 'fv.serve._sig INT 2' INT
-trap 'fv.serve._sig TERM 15' TERM
-trap 'fv.serve._sig HUP 1' HUP
+# death by the signal — fv.video chains these while the UI is up;
+# fv.serve.traps: SIGPIPE ignored, the three traps)
+fv.serve.traps
 fv.serve.main "$@"
 fv.serve._net
 exit
