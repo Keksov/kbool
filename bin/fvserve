@@ -1,0 +1,156 @@
+#!/usr/bin/env bash
+# fvserve — kbool's text UI for any language: commands on stdin build Free
+# Vision views, events come back on stdout, the UI is on the terminal (the
+# command face of kcl/fv.serve; its README has the protocol and the exit
+# codes).
+#
+#     coproc FV { fvserve; }                          # bash, in a script
+#     Popen(['fvserve'], stdin=PIPE, stdout=PIPE)     # python
+#     fvserve --in ui.in --out ui.out                 # named pipes
+#
+# Status 0 quit / end of input, 2 a session error, 70 an internal error
+# (the net below), 255 bad options / no terminal / stdin or stdout a
+# terminal (one line on stderr). Nothing is installed: put kbool's bin/ on
+# PATH or call this file by its path (kbool is found as fvdlg finds it).
+#
+# In order (design kcl/docs/dev/fv/P5_DESIGN.md P5-2, P5-13, P5-16, §3, §7):
+#   1. the bash check in POSIX syntax (fvdlg's: bash 3.2 or sh get one line);
+#   2. kbool's root from this file's path (a symlink: one readlink fork);
+#   3. --help / --version as the first argument: printed, no load;
+#   4. the guards, before the load: --in / --out taken out of the line;
+#      the UI's terminal (FV_TTY, TERM; FVSERVE_FORCE=1 lifts the TERM
+#      rule; none with --fv-headless or FV_APP_HEADLESS=1); --in opened
+#      first, then --out (a FIFO's open waits for its peer: the client
+#      opens in the same order); &N checked by a dup, never -e /dev/fd/N
+#      (F-P5-3); --out is never created; a protocol fd that is a terminal
+#      is refused (P5-2: a timed read of a console is the ConPTY hang);
+#   5. source kbool.sh, kk.image --background fv.serve (fvdlg's image
+#      path), the fds handed to the unit, then fv.serve.main "$@" as one
+#      top-level line and fv.serve._net as the next (P5-16: an arithmetic
+#      error drops the rest of main's line; the net restores the terminal,
+#      writes `bye error`, exits 70).
+
+# ---- 1. the bash-3.2-safe prologue: POSIX syntax only up to its end mark ----
+case ${BASH_VERSION-} in
+    '')
+        echo 'fvserve: needs bash 5.1 or later (this shell is not bash)' >&2
+        exit 255 ;;
+    [1234].*|5.0*)
+        echo "fvserve: needs bash 5.1 or later (this is ${BASH_VERSION%%(*})" >&2
+        exit 255 ;;
+esac
+case :${SHELLOPTS-}: in
+    *:posix:*)
+        echo 'fvserve: bash in POSIX mode (sh, --posix, POSIXLY_CORRECT) is not supported; run it as bash' >&2
+        exit 255 ;;
+esac
+# ---- the end of the bash-3.2-safe prologue ----
+
+# ---- 2. the kbool root (fvdlg's rule: this file's folder's parent) ----
+__fvsc_s=${BASH_SOURCE[0]}
+if [[ -L $__fvsc_s ]]; then
+    __fvsc_s=$(readlink -f -- "$__fvsc_s" 2>/dev/null) || __fvsc_s=${BASH_SOURCE[0]}   # fork: a symlink only
+fi
+if [[ $__fvsc_s == */* ]]; then __fvsc_r=${__fvsc_s%/*}/..; else __fvsc_r=..; fi
+for __fvsc_a in kbool.sh kcl/fv.serve/fv.serve.sh; do
+    if [[ ! -f $__fvsc_r/$__fvsc_a ]]; then
+        __fvsc_why=''
+        if [[ $__fvsc_a == kcl/* ]]; then __fvsc_why="; kcl/ is a git submodule: run git submodule update --init in $__fvsc_r"; fi
+        printf 'fvserve: cannot find kbool next to %s (no %s/%s%s)\n' "$__fvsc_s" "$__fvsc_r" "$__fvsc_a" "$__fvsc_why" >&2
+        exit 255
+    fi
+done
+
+# ---- 3. --help / --version first, no load (a failed write: printf's status) ----
+if [[ ${1-} == --version ]]; then printf '%s\n' 'fvserve 0.1 (kbool fv.serve)'; exit; fi
+if [[ ${1-} == --help ]]; then
+    printf '%s\n' 'Usage: fvserve [--in PATH|&N] [--out PATH|&N] [--fv-idle ACTIVE,QUIET]' \
+        '               [--fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE|&N]]' \
+        'Free Vision views for any language (kbool fv.serve): command lines on stdin,' \
+        'event lines on stdout, the UI on the terminal (FV_TTY, default /dev/tty).' \
+        '' \
+        '  --in PATH|&N      commands from PATH (a FIFO, a file) or the inherited fd N' \
+        '  --out PATH|&N     events to PATH (an existing FIFO or file) or the fd N' \
+        '                    (--in is opened first, then --out)' \
+        '  --fv-idle A,Q     read timeouts in seconds while active / quiet (0.05,0.25)' \
+        '  --fv-headless     no terminal (tests, CI): the screen in memory; --fv-size' \
+        '                    (80x24), the frames to --fv-out (/dev/null), keys from' \
+        '                    --fv-keys (none: only the press / type / click commands)' \
+        '' \
+        'stdin and stdout (or --in / --out) must not be a terminal. TERM empty or' \
+        'dumb counts as no terminal unless FVSERVE_FORCE=1. The protocol: hello first,' \
+        'bye last; kcl/fv.serve/README.md.' \
+        'Status: 0 quit or end of input, 2 a session error, 70 an internal error,' \
+        '255 bad options, no terminal, stdin or stdout a terminal.'
+    exit
+fi
+
+# ---- 4. the guards (P5-2) ----
+unset __fvsc_in __fvsc_out
+__fvsc_hd=0 __fvsc_fi=0 __fvsc_fo=1 __fvsc_av=()
+while (( $# )); do
+    case $1 in
+        --in|--out)
+            if (( $# < 2 )); then printf 'fvserve: %s needs a value\n' "$1" >&2; exit 255; fi
+            if [ "$1" = --in ]; then __fvsc_in=$2; else __fvsc_out=$2; fi
+            shift 2
+            continue ;;
+        --fv-headless) __fvsc_hd=1 ;;
+        # (an option's value is never read as an option here; the unit's
+        # parser refuses the rest after the load)
+        --fv-?*) if (( $# > 1 )); then __fvsc_av+=("$1"); shift; fi ;;
+    esac
+    __fvsc_av+=("$1")
+    shift
+done
+set -- "${__fvsc_av[@]}"
+if (( ! __fvsc_hd )) && [[ ${FV_APP_HEADLESS-} != 1 ]]; then
+    __fvsc_why=''
+    # (-e first: `<>` would create a missing path)
+    if [[ ! -e ${FV_TTY:-/dev/tty} ]] || ! { : <>"${FV_TTY:-/dev/tty}"; } 2>/dev/null; then
+        __fvsc_why=${FV_TTY:-/dev/tty}
+    elif [[ -z ${TERM-} || $TERM == dumb ]] && [[ ${FVSERVE_FORCE-} != 1 ]]; then
+        __fvsc_why="TERM is ${TERM:-empty}; FVSERVE_FORCE=1 overrides"
+    fi
+    if [[ -n $__fvsc_why ]]; then printf 'fvserve: no terminal (%s)\n' "$__fvsc_why" >&2; exit 255; fi
+fi
+if [[ -n ${__fvsc_in+x} ]]; then
+    if [[ $__fvsc_in == '&'* ]]; then
+        __fvsc_fi=${__fvsc_in#&}
+        if [[ -z $__fvsc_fi || $__fvsc_fi == *[!0123456789]* ]] || ! { : <&"$__fvsc_fi"; } 2>/dev/null; then __fvsc_fi=''; fi
+    elif [[ ! -e $__fvsc_in ]] || ! { exec {__fvsc_fi}<"$__fvsc_in"; } 2>/dev/null; then
+        __fvsc_fi=''
+    fi
+    if [[ -z $__fvsc_fi ]]; then printf "fvserve: cannot read --in '%s'\n" "$__fvsc_in" >&2; exit 255; fi
+fi
+if [[ -t $__fvsc_fi ]]; then
+    printf 'fvserve: %s is a terminal (commands come from a pipe, a FIFO or a file; see --help)\n' "${__fvsc_in:-stdin}" >&2
+    exit 255
+fi
+if [[ -n ${__fvsc_out+x} ]]; then
+    if [[ $__fvsc_out == '&'* ]]; then
+        __fvsc_fo=${__fvsc_out#&}
+        if [[ -z $__fvsc_fo || $__fvsc_fo == *[!0123456789]* ]] || ! { : >&"$__fvsc_fo"; } 2>/dev/null; then __fvsc_fo=''; fi
+    elif [[ ! -e $__fvsc_out ]] || ! { exec {__fvsc_fo}>"$__fvsc_out"; } 2>/dev/null; then
+        __fvsc_fo=''
+    fi
+    if [[ -z $__fvsc_fo ]]; then printf "fvserve: cannot write --out '%s'\n" "$__fvsc_out" >&2; exit 255; fi
+fi
+if [[ -t $__fvsc_fo ]]; then
+    printf 'fvserve: %s is a terminal (events go to a pipe, a FIFO or a file; see --help)\n' "${__fvsc_out:-stdout}" >&2
+    exit 255
+fi
+
+# ---- 5. the load, the session, the net ----
+__fvsc_k=$__fvsc_r/kbool.sh
+unset __fvsc_s __fvsc_r __fvsc_a __fvsc_why __fvsc_in __fvsc_out __fvsc_hd __fvsc_av
+if ! source "$__fvsc_k" || ! kk.image --background fv.serve; then
+    printf 'fvserve: cannot load kbool fv.serve (%s)\n' "$__fvsc_k" >&2
+    exit 255
+fi
+__FVS_TLOADED=$EPOCHREALTIME   # the mark `loaded` (fvdlg's; for 5c-3's start bench)
+__FVS_IFD=$__fvsc_fi __FVS_OFD=$__fvsc_fo
+unset __fvsc_k __fvsc_fi __fvsc_fo
+fv.serve.main "$@"
+fv.serve._net
+exit
