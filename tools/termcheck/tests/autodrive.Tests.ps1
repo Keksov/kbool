@@ -422,6 +422,24 @@ $txt = (& pwsh -NoProfile -File $driver -Terminals conhost -ReplaySync $rp 2>&1)
 Ok 'replay: a fit that would put the grid origin left of the client area is refused' ($txt -match 'calibration refused: origin') $txt
 Ok 'replay: results line' ($txt -match 'results: OK=1; end: complete 130')
 
+# ---- the child's environment ----------------------------------------------------------
+$keep = @{}; foreach ($n in 'NO_COLOR', 'TERM', 'CLAUDE_ADTEST', 'MSYSTEM', 'GIT_ASKPASS') { $keep[$n] = [Environment]::GetEnvironmentVariable($n) }
+[Environment]::SetEnvironmentVariable('NO_COLOR', '1'); [Environment]::SetEnvironmentVariable('TERM', 'xterm'); [Environment]::SetEnvironmentVariable('CLAUDE_ADTEST', 'x')
+[Environment]::SetEnvironmentVariable('GIT_ASKPASS', [NullString]::Value)
+$envFile = Join-Path $scratch 'child_env.txt'
+$inside = Invoke-WithScrubbedEnv 'UCRT64' {
+    $psi = [System.Diagnostics.ProcessStartInfo]::new('cmd.exe', "/d /c set > `"$envFile`""); $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    [System.Diagnostics.Process]::Start($psi).WaitForExit()
+    @{ Names = @([Environment]::GetEnvironmentVariables('Process').Keys); Msystem = [Environment]::GetEnvironmentVariable('MSYSTEM') }
+}
+$childLines = @(Get-Content -LiteralPath $envFile | Where-Object { $_ -match '^(TERM|NO_COLOR|CLAUDE_ADTEST|GIT_ASKPASS)=' })
+Ok 'scrubbed env: NO_COLOR, TERM, CLAUDE_*, GIT_ASKPASS are absent (not empty) in our process' (@($inside.Names | Where-Object { $_ -in 'NO_COLOR', 'TERM', 'CLAUDE_ADTEST', 'GIT_ASKPASS' }).Count -eq 0) ($inside.Names -join ' ')
+Ok 'scrubbed env: a child process sees none of them, not even as NAME=' ($childLines.Count -eq 0) ($childLines -join ' | ')
+Ok 'scrubbed env: MSYSTEM is the one asked for' ($inside.Msystem -eq 'UCRT64')
+Ok 'scrubbed env: values put back after the launch' ([Environment]::GetEnvironmentVariable('NO_COLOR') -eq '1' -and [Environment]::GetEnvironmentVariable('TERM') -eq 'xterm' -and [Environment]::GetEnvironmentVariable('CLAUDE_ADTEST') -eq 'x')
+Ok 'scrubbed env: a variable absent before stays absent (not left empty)' (($null -eq [Environment]::GetEnvironmentVariable('GIT_ASKPASS')) -and ([Environment]::GetEnvironmentVariable('MSYSTEM') -eq $keep['MSYSTEM']))
+foreach ($n in $keep.Keys) { [Environment]::SetEnvironmentVariable($n, ($null -eq $keep[$n] ? [NullString]::Value : $keep[$n])) }
+
 if (-not $env:AUTODRIVE_TEST_TMP) { Remove-Item -Recurse -Force $scratch }
 Write-Output "== $script:pass PASS, $script:fail FAIL =="
 exit ([int]($script:fail -gt 0))

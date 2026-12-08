@@ -1302,16 +1302,30 @@ exit 0
 
 function Write-LfFile([string]$path, [string]$text) { [System.IO.File]::WriteAllText($path, $text, [System.Text.UTF8Encoding]::new($false)) }
 
-# the child's environment: no inherited terminal identity (restored right after the launch)
-$script:ScrubVars = @('WT_SESSION', 'WT_PROFILE_ID', 'TERM', 'MSYSTEM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION')
+# the child's environment, as a desktop launch (explorer) would give it: no inherited terminal
+# identity and nothing the calling harness added (an agent session sets NO_COLOR, its own GIT_*
+# helpers, CLAUDE_*, ...: compared with an explorer-launched cmd's `set`). Restored right after
+# the launch.
+$script:ScrubVars = @('WT_SESSION', 'WT_PROFILE_ID', 'TERM', 'MSYSTEM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION',
+    'COLORTERM', 'NO_COLOR', 'FORCE_COLOR', 'AI_AGENT', 'CLAUDECODE', 'GIT_ASKPASS', 'GIT_EDITOR', 'GIT_TERMINAL_PROMPT',
+    'GCM_INTERACTIVE', 'PYTHONIOENCODING', 'PSExecutionPolicyPreference', 'NoDefaultCurrentDirectoryInExePath',
+    'BUN_ENABLE_CRASH_REPORTING', 'COREPACK_ENABLE_AUTO_PIN', 'CHROME_CRASHPAD_PIPE_NAME', '__COMPAT_LAYER', 'SESSIONNAME')
+$script:ScrubPatterns = @('VSCODE_*', 'TERM_PROGRAM*', 'WT_*', 'CLAUDE_*', 'MCP_*', 'EFC_*', 'FPS_BROWSER_*')
+function Get-ScrubNames {
+    $have = @([Environment]::GetEnvironmentVariables('Process').Keys)
+    $pat = @($have | Where-Object { $n = $_; @($script:ScrubPatterns | Where-Object { $n -like $_ }).Count })
+    @(@($script:ScrubVars) + $pat | Sort-Object -Unique)
+}
+# [NullString]::Value, not $null: PowerShell passes $null to a [string] parameter as '', and
+# SetEnvironmentVariable(n, '') leaves an EMPTY variable that children inherit (TERM= makes
+# fvserve / fvdlg refuse: "TERM is empty")
 function Invoke-WithScrubbedEnv([string]$msystem, [scriptblock]$body) {
     $saved = @{}
-    $names = @($script:ScrubVars) + @(Get-ChildItem env: | Where-Object { $_.Name -like 'VSCODE_*' -or $_.Name -like 'TERM_PROGRAM*' } | ForEach-Object Name)
-    foreach ($n in ($names | Sort-Object -Unique)) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, $null) }
+    foreach ($n in (Get-ScrubNames)) { $saved[$n] = [Environment]::GetEnvironmentVariable($n); [Environment]::SetEnvironmentVariable($n, [NullString]::Value) }
     if ($msystem) { [Environment]::SetEnvironmentVariable('MSYSTEM', $msystem) }
     try { & $body } finally {
-        [Environment]::SetEnvironmentVariable('MSYSTEM', $null)
-        foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
+        [Environment]::SetEnvironmentVariable('MSYSTEM', [NullString]::Value)
+        foreach ($n in $saved.Keys) { [Environment]::SetEnvironmentVariable($n, ($null -eq $saved[$n] ? [NullString]::Value : $saved[$n])) }
     }
 }
 
