@@ -15,7 +15,8 @@ alike.
 | `fvcases.sh ROOT CASE [N]` | one fv case in this process (ROOT's `kcl/fv.video`); prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `fvviewcases.sh ROOT CASE [N]` | one fvviews case in this process (ROOT's `kcl/fv.app`, `fv.views`, `fv.menus`); prints `LABEL MICROSECONDS` lines and `# note` lines (`# calls` / `# writes`) |
 | `imgcases.sh ROOT CASE [N]` | one image case (kkore's `kk.image`, ROOT's `kcl/fv.dlg`): starts in fresh processes; prints `LABEL MICROSECONDS` lines and `# note` lines |
-| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`; a Markdown report |
+| `fvservecases.sh ROOT CASE [N]` | one fvserve case (ROOT's `bin/fvserve`, headless, as a coprocess); prints `LABEL MICROSECONDS` lines and `# note` lines |
+| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`; a Markdown report |
 | `prepare.sh DEST SPEC...` | builds sides: kbool copies with kklass, kcl and/or kkore at a ref (`pointer` = as checked out), optionally patched from `variants/` |
 | `ci.conf` | what `.github/workflows/bench.yml` runs on a push to the `perf` branch |
 
@@ -28,7 +29,8 @@ bash tools/bench/bench.sh old=/tmp/sides/old cur=/tmp/sides/cur -- call
 ```
 
 `--n N` sets the calls (call, drift), actions (fv, fvviews) or starts (image) per
-measurement; without it call and drift take 2000, fv and fvviews 10, image 5.
+measurement; without it call and drift take 2000, fv and fvviews 10, image 5
+(fvdlg: 5 starts; fvserve: 20 round trips per latency row).
 
 ## Sides: `prepare.sh` specs
 
@@ -316,11 +318,53 @@ bash tools/bench/fvdlgcases.sh . dlg-proc 3                            # one cas
 bash tools/bench/fvdlgcases.sh . dlg-inproc 3
 ```
 
+## The fvserve suite
+
+The rows of `kcl/docs/dev/fv/P5_DESIGN.md` §9.2 (stage 5c-3; the targets in
+`kcl/fv.serve/README.md` "Cost" are fixed from one CI run of this suite).
+`fvservecases.sh` drives `bash ROOT/bin/fvserve --fv-headless …` as a coprocess
+(commands on its stdin, events on its stdout), started through `kk.image
+--background fv.serve` (the image warmed and checked first; the images in the
+image suite's temp folder; every background writer waited for). Where a row
+needs the terminal's poll, the server's key input is a pipe held open
+(`--fv-keys &5`, fed by a `cat` of a named FIFO the case writes — a FIFO as the
+key fd itself is refused on the Windows runtimes, F-P5-3): the server then waits
+with the adaptive timeout (0.05 s while active, 0.25 s after 2 s without input);
+without keys it waits on stdin with a blocking read. The scene: a 50×10 dialog
+with a static text, shown. Pauses are timed reads of a FIFO nobody writes (no
+fork). Every session has a watchdog (150 s, `FVSERVE_BENCH_LIMIT`: TERM, then
+KILL) and ends by `quit` → `bye` → the server reaped; a session that hangs fails
+its case with a note, it is never waited on for ever. Four cases:
+
+| row | case | what is timed (the mean of the measurement's samples) |
+|---|---|---|
+| `srv.start.hello` | `srv-start` | launch → the hello line read (no keys); then `quit`, untimed. (N + 3) / 4 starts |
+| `srv.cmd.frame.active` | `srv-active` | keys open, the server active: `set` of the text + `sync` in one write → the `sync` reply (the frame is drawn before it); a random 0–89 ms pause before each (the poll's phase). N round trips |
+| `srv.key.event` | `srv-active` | F5 (`ESC [ 15 ~`, no view takes it) into the key FIFO → its `key` line (the `cat`'s hop included). N keys |
+| `srv.batch.1000` | `srv-active` | 1000 `set` lines + `sync` in one write → the `sync` reply, per command |
+| `srv.cmd.nop` | `srv-active` | 1000 `sync` lines in one write → the last reply, per command: the parse + dispatch floor (the client's reads of the 1000 replies overlap the server's work) |
+| `srv.idle.cpu` | `srv-quiet` | keys open, 2.5 s pause (quiet), then the server's own CPU time (utime + stime of its pid: `/proc/PID/stat` on Linux and the Windows runtimes, `ps -o time=` on macOS) over the next 10 s, scaled to 10 s: **CPU ms per 10 s** of quiet (one 10 s period per round) |
+| `srv.cmd.frame.quiet` | `srv-quiet` | after that quiet: 3 round trips as `.active`, each after a random 0–249 ms more, the 2nd and 3rd after 3 s of quiet again |
+| `srv.python.sync` | `srv-python` | `examples/fvclient.py` (python3, else python, 3.8+; native Windows python gets Windows paths): `sync` → its reply, 10 × N round trips after 20 untimed; no keys, `KBOOL_IMAGE=off` (the start is not timed). No python 3.8+: a note, no row |
+
+N (default 20) = round trips per latency row. Derived rows (from the medians,
+per side), only when the `fvviews` suite ran in the same run with
+`views-list-80`: `srv.key.event`, `srv.batch.1000` and `srv.cmd.nop` /
+`80x24.standin.down` (§9.2: the key ≤ 2×, the batch ≤ 0.6×; nop logged). The
+latency rows are wall time dominated by the poll and the runner's timer, so
+they get absolute targets. One round takes about 30 s on a Linux runner
+(`srv-quiet` ~22 s of it), so ROUNDS=5 adds ~2.5 min to a row.
+
+```bash
+bash tools/bench/bench.sh --rounds 3 cur=. -- fvviews fvserve
+bash tools/bench/fvservecases.sh . srv-active 10                      # one case
+```
+
 ## CI
 
 On GitHub, `bench.yml` runs the same on Linux (host and containers, bash 5.1 to
 5.3, musl and glibc), macOS and Windows (Git-bash, MSYS2, Cygwin). `ci.conf`
-holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image` and `fvdlg`; for kcl
+holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image`, `fvdlg` and `fvserve`; for kcl
 comparisons pin kcl in `SIDES`, e.g. `main=kcl@main cur=pointer`, for the image suite
 kkore, e.g. `i3=kkore@<full sha> cur=pointer`); a manual run
 overrides them with its inputs. Runner timings vary by 10–30% between machines:

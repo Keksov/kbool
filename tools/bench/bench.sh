@@ -44,9 +44,19 @@
 #                     plain, miss / plain, in-process / 80x24.standin.down
 #                     when the fvviews suite ran in the same run); images in
 #                     the image suite's temp folder
+#            fvserve -- bin/fvserve (fvservecases.sh, P5 design §9.2), ms as
+#                     fv: a headless server as a coprocess (keys from a pipe
+#                     held open where the row needs the poll): srv.start.hello,
+#                     srv.cmd.frame.active / .quiet (set + sync round trips),
+#                     srv.key.event, srv.batch.1000 and srv.cmd.nop (per
+#                     command), srv.idle.cpu (the server's CPU per 10 s of
+#                     quiet, shown as ms), srv.python.sync (fvclient.py, where
+#                     a python 3.8+ runs); then the derived rows (key / batch /
+#                     nop over 80x24.standin.down when the fvviews suite ran
+#                     in the same run); images in the image suite's temp folder
 # --n N      calls (call, drift) or actions (fv, fvviews) per measurement;
 #            default 2000 for call and drift, 10 for fv and fvviews, 5 starts
-#            for image and fvdlg.
+#            for image and fvdlg, 20 round trips per fvserve latency row.
 # Rounds interleave the sides (A B A B ...), so machine noise hits all sides alike.
 # Output: a Markdown report on stdout and in FILE. Plain bash, no tools but uname
 # (and mktemp / rm for the image suite's temp folder).
@@ -60,6 +70,7 @@ FV_CASES=(fv-80 fv-200 fv-resize fv-wide-80 fv-wide-200)
 FVV_CASES=(views-80 views-200 views-overlap-80 views-resize views-p2-80 views-list-80 views-list-200 views-paint-80 views-paint views-dialog-80 views-menu-80)
 IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks img-body)
 FVDLG_CASES=(dlg-proc dlg-miss dlg-inproc)
+SRV_CASES=(srv-start srv-active srv-quiet srv-python)
 
 die() { echo "bench.sh: $*" >&2; exit 2; }
 
@@ -119,13 +130,14 @@ if [[ -r /proc/cpuinfo ]]; then
         [[ $line == "model name"* ]] && { cpu=${line#*: }; break; }
     done < /proc/cpuinfo
 fi
-has_kk=0 has_fv=0 has_img=0 has_dlg=0
+has_kk=0 has_fv=0 has_img=0 has_dlg=0 has_srv=0
 for suite in "${SUITES[@]}"; do
     case $suite in
         call|drift) has_kk=1 ;;
         fv|fvviews) has_fv=1 ;;
         image) has_img=1 ;;
         fvdlg) has_dlg=1 ;;
+        fvserve) has_srv=1 ;;
         *) die "unknown suite '$suite'" ;;
     esac
 done
@@ -137,10 +149,12 @@ if [[ -z $TITLE ]]; then
     (( has_img && (has_fv || has_kk) )) && TITLE+=" + image"
     (( has_dlg && ! has_img && ! has_fv && ! has_kk )) && TITLE="fvdlg bench"
     (( has_dlg && (has_img || has_fv || has_kk) )) && TITLE+=" + fvdlg"
+    (( has_srv && ! has_dlg && ! has_img && ! has_fv && ! has_kk )) && TITLE="fvserve bench"
+    (( has_srv && (has_dlg || has_img || has_fv || has_kk) )) && TITLE+=" + fvserve"
 fi
 # the image suite's temp folder (every image of its cases lives there, never
 # in the user's cache): made once, removed at the end
-if (( has_img || has_dlg )); then
+if (( has_img || has_dlg || has_srv )); then
     IMGBENCH_TMP=$(mktemp -d "${TMPDIR:-/tmp}/kbimgbench.XXXXXX") || die "cannot make a temp folder for the image suite"
     export IMGBENCH_TMP
     trap 'rm -rf -- "$IMGBENCH_TMP"' EXIT
@@ -157,6 +171,7 @@ elif (( has_fv )); then say "rounds   $ROUNDS, N=${N:-10} actions per measuremen
 if (( has_img && (has_fv || has_kk) )); then say "image    N=${N:-5} starts per measurement"
 elif (( has_img )); then say "rounds   $ROUNDS, N=${N:-5} starts per measurement"; fi
 (( has_dlg )) && say "fvdlg    N=${N:-5} spawned bin/fvdlg starts per measurement"
+(( has_srv )) && say "fvserve  rounds $ROUNDS, N=${N:-20} round trips per latency row, $(( (${N:-20} + 3) / 4 )) starts per measurement"
 for (( k = 0; k < ${#NAMES[@]}; k++ )); do
     revs=()
     [[ -r ${ROOTS[k]}/.bench_rev ]] && { mapfile -t revs < "${ROOTS[k]}/.bench_rev" || true; }
@@ -268,6 +283,26 @@ image_derived() {
         fi
     done
 }
+# fvserve_derived — the fvserve suite's ratio rows (P5 design §9.2: the work
+# rows against the stand-in, as P3 / P4), per side from the medians: srv.key.event,
+# srv.batch.1000 and srv.cmd.nop (per command) / the fvviews suite's
+# 80x24.standin.down of the same run (only when that row exists)
+fvserve_derived() {
+    local k s r l
+    med views-list-80 0 80x24.standin.down
+    (( RESULT )) || return 0
+    say ""
+    say "| derived (medians) | side | value |"
+    say "|---|---|---|"
+    for (( k = 0; k < ${#NAMES[@]}; k++ )); do
+        med views-list-80 "$k" 80x24.standin.down; s=$RESULT
+        (( s )) || continue
+        for l in srv.key.event:srv-active srv.batch.1000:srv-active srv.cmd.nop:srv-active; do
+            med "${l#*:}" "$k" "${l%%:*}"; r=$RESULT
+            if (( r )); then ratio "$s" "$r"; say "| ${l%%:*} / 80x24.standin.down | ${NAMES[k]} | $RESULT |"; fi
+        done
+    done
+}
 
 for suite in "${SUITES[@]}"; do
     case $suite in
@@ -277,6 +312,7 @@ for suite in "${SUITES[@]}"; do
         fvviews) cases=("${FVV_CASES[@]}") script=fvviewcases.sh n=${N:-10} ;;
         image) cases=("${IMG_CASES[@]}") script=imgcases.sh n=${N:-5} ;;
         fvdlg) cases=("${FVDLG_CASES[@]}") script=fvdlgcases.sh n=${N:-5} ;;
+        fvserve) cases=("${SRV_CASES[@]}") script=fvservecases.sh n=${N:-20} ;;
     esac
     NOTE=() NOTEL=()
     for (( r = 1; r <= ROUNDS; r++ )); do
@@ -286,8 +322,10 @@ for suite in "${SUITES[@]}"; do
     done
 
     say ""
-    if [[ $suite == fv || $suite == fvviews || $suite == image || $suite == fvdlg ]]; then
-        if [[ $suite == fvdlg ]]; then
+    if [[ $suite == fv || $suite == fvviews || $suite == image || $suite == fvdlg || $suite == fvserve ]]; then
+        if [[ $suite == fvserve ]]; then
+            say "### fvserve: ms per row (bin/fvserve headless as a coprocess: round trips, per command; srv.idle.cpu: CPU ms per 10 s of quiet), median of $ROUNDS (min-max)"
+        elif [[ $suite == fvdlg ]]; then
             say "### fvdlg: ms per row (a spawned bin/fvdlg: launch -> first frame / exit; in-process calls), median of $ROUNDS (min-max)"
         elif [[ $suite == image ]]; then
             say "### image: ms per row (a start: launch -> return; image.body.*: in-process source times), median of $ROUNDS (min-max)"
@@ -321,6 +359,7 @@ for suite in "${SUITES[@]}"; do
         done
         [[ $suite != image ]] || image_derived
         [[ $suite != fvdlg ]] || fvdlg_derived
+        [[ $suite != fvserve ]] || fvserve_derived
         if (( ${#NOTEL[@]} )); then
             say ""
             for key in "${NOTEL[@]}"; do say "- side $key"; done
