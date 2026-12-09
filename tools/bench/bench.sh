@@ -54,9 +54,21 @@
 #                     a python 3.8+ runs); then the derived rows (key / batch /
 #                     nop over 80x24.standin.down when the fvviews suite ran
 #                     in the same run); images in the image suite's temp folder
-# --n N      calls (call, drift) or actions (fv, fvviews) per measurement;
-#            default 2000 for call and drift, 10 for fv and fvviews, 5 starts
-#            for image and fvdlg, 20 round trips per fvserve latency row.
+#            tpipe -- kcl tpipe's sinks (tpipecases.sh), microseconds PER RECORD
+#                     (one decimal) as the call table: tp.each, tp.count,
+#                     tp.toList (TPipe sinks over N records of one fixed
+#                     producer), tp.bare (a bare `while IFS= read -r` loop over
+#                     the same producer), tp.bare.C (the same under an
+#                     LC_ALL=C prefix), tp.producer (the producer alone); then
+#                     the derived rows (sink minus bare, sink / bare, the
+#                     prefix's own price tp.bare.C - tp.bare). Run in a UTF-8
+#                     locale (C.UTF-8 or the first found), where the bash 5.1 /
+#                     5.2 sinks read under an LC_ALL=C prefix (kcl read audit
+#                     R2): the old / new kcl sides show its price
+# --n N      calls (call, drift), actions (fv, fvviews) or records (tpipe) per
+#            measurement; default 2000 for call and drift, 10 for fv and
+#            fvviews, 20000 records for tpipe, 5 starts for image and fvdlg,
+#            20 round trips per fvserve latency row.
 # Rounds interleave the sides (A B A B ...), so machine noise hits all sides alike.
 # Output: a Markdown report on stdout and in FILE. Plain bash, no tools but uname
 # (and mktemp / rm for the image suite's temp folder).
@@ -71,6 +83,7 @@ FVV_CASES=(views-80 views-200 views-overlap-80 views-resize views-p2-80 views-li
 IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks img-body)
 FVDLG_CASES=(dlg-proc dlg-miss dlg-inproc)
 SRV_CASES=(srv-start srv-active srv-quiet srv-python)
+TP_CASES=(tp-each tp-count tp-tolist tp-bare)
 
 die() { echo "bench.sh: $*" >&2; exit 2; }
 
@@ -130,7 +143,7 @@ if [[ -r /proc/cpuinfo ]]; then
         [[ $line == "model name"* ]] && { cpu=${line#*: }; break; }
     done < /proc/cpuinfo
 fi
-has_kk=0 has_fv=0 has_img=0 has_dlg=0 has_srv=0
+has_kk=0 has_fv=0 has_img=0 has_dlg=0 has_srv=0 has_tp=0
 for suite in "${SUITES[@]}"; do
     case $suite in
         call|drift) has_kk=1 ;;
@@ -138,6 +151,7 @@ for suite in "${SUITES[@]}"; do
         image) has_img=1 ;;
         fvdlg) has_dlg=1 ;;
         fvserve) has_srv=1 ;;
+        tpipe) has_tp=1 ;;
         *) die "unknown suite '$suite'" ;;
     esac
 done
@@ -151,6 +165,8 @@ if [[ -z $TITLE ]]; then
     (( has_dlg && (has_img || has_fv || has_kk) )) && TITLE+=" + fvdlg"
     (( has_srv && ! has_dlg && ! has_img && ! has_fv && ! has_kk )) && TITLE="fvserve bench"
     (( has_srv && (has_dlg || has_img || has_fv || has_kk) )) && TITLE+=" + fvserve"
+    (( has_tp && ! has_srv && ! has_dlg && ! has_img && ! has_fv && ! has_kk )) && TITLE="tpipe bench"
+    (( has_tp && (has_srv || has_dlg || has_img || has_fv || has_kk) )) && TITLE+=" + tpipe"
 fi
 # the image suite's temp folder (every image of its cases lives there, never
 # in the user's cache): made once, removed at the end
@@ -172,6 +188,7 @@ if (( has_img && (has_fv || has_kk) )); then say "image    N=${N:-5} starts per 
 elif (( has_img )); then say "rounds   $ROUNDS, N=${N:-5} starts per measurement"; fi
 (( has_dlg )) && say "fvdlg    N=${N:-5} spawned bin/fvdlg starts per measurement"
 (( has_srv )) && say "fvserve  rounds $ROUNDS, N=${N:-20} round trips per latency row, $(( (${N:-20} + 3) / 4 )) starts per measurement"
+(( has_tp )) && say "tpipe    rounds $ROUNDS, N=${N:-20000} records per measurement"
 for (( k = 0; k < ${#NAMES[@]}; k++ )); do
     revs=()
     [[ -r ${ROOTS[k]}/.bench_rev ]] && { mapfile -t revs < "${ROOTS[k]}/.bench_rev" || true; }
@@ -304,6 +321,35 @@ fvserve_derived() {
     done
 }
 
+# sdec TENTHS -> RESULT = signed decimal with one decimal
+sdec() { if (( $1 >= 0 )); then dec "$1"; else dec $(( -$1 )); RESULT="-$RESULT"; fi; }
+# tpipe_derived — the tpipe suite's derived rows, per side from the medians
+# (microseconds per record): each sink minus the bare loop and over it (the
+# sink's own overhead), and the prefix's own price (the bare loop under an
+# LC_ALL=C prefix minus the bare loop: about 0 where the prefix costs nothing)
+tpipe_derived() {
+    local k l b c d
+    say ""
+    say "| derived (medians) | side | value |"
+    say "|---|---|---|"
+    for (( k = 0; k < ${#NAMES[@]}; k++ )); do
+        med tp-bare "$k" tp.bare; b=$RESULT
+        (( b )) || continue
+        for l in tp.each:tp-each tp.count:tp-count tp.toList:tp-tolist; do
+            med "${l#*:}" "$k" "${l%%:*}"; c=$RESULT
+            (( c )) || continue
+            sdec $(( c - b )); d=$RESULT
+            ratio "$b" "$c"
+            say "| ${l%%:*} - tp.bare (us per record) | ${NAMES[k]} | $d |"
+            say "| ${l%%:*} / tp.bare | ${NAMES[k]} | $RESULT |"
+        done
+        med tp-bare "$k" tp.bare.C; c=$RESULT
+        if (( c )); then
+            sdec $(( c - b )); say "| tp.bare.C - tp.bare (us per record: the prefix's own price) | ${NAMES[k]} | $RESULT |"
+        fi
+    done
+}
+
 for suite in "${SUITES[@]}"; do
     case $suite in
         call)  cases=("${CALL_CASES[@]}") script=cases.sh n=${N:-2000} ;;
@@ -313,6 +359,7 @@ for suite in "${SUITES[@]}"; do
         image) cases=("${IMG_CASES[@]}") script=imgcases.sh n=${N:-5} ;;
         fvdlg) cases=("${FVDLG_CASES[@]}") script=fvdlgcases.sh n=${N:-5} ;;
         fvserve) cases=("${SRV_CASES[@]}") script=fvservecases.sh n=${N:-20} ;;
+        tpipe) cases=("${TP_CASES[@]}") script=tpipecases.sh n=${N:-20000} ;;
     esac
     NOTE=() NOTEL=()
     for (( r = 1; r <= ROUNDS; r++ )); do
@@ -360,6 +407,38 @@ for suite in "${SUITES[@]}"; do
         [[ $suite != image ]] || image_derived
         [[ $suite != fvdlg ]] || fvdlg_derived
         [[ $suite != fvserve ]] || fvserve_derived
+        if (( ${#NOTEL[@]} )); then
+            say ""
+            for key in "${NOTEL[@]}"; do say "- side $key"; done
+        fi
+    elif [[ $suite == tpipe ]]; then
+        say "### tpipe: microseconds per record (N=$n records per call), median of $ROUNDS (min-max)"
+        say ""
+        hdr="| row |" sep="|---|"
+        for (( k = 0; k < ${#NAMES[@]}; k++ )); do hdr+=" ${NAMES[k]} |"; sep+="---|"; done
+        for (( k = 1; k < ${#NAMES[@]}; k++ )); do hdr+=" ${NAMES[k]}/${NAMES[0]} |"; sep+="---|"; done
+        say "$hdr"; say "$sep"
+        for key in "${LABELS[@]}"; do
+            c=${key%%|*}
+            [[ " ${cases[*]} " == *" $c "* ]] || continue
+            row="| ${key#*|} |"; meds=()
+            for (( k = 0; k < ${#NAMES[@]}; k++ )); do
+                # shellcheck disable=SC2086
+                set -- ${VAL[$c|$k|${key#*|}]-}
+                if (( $# )); then
+                    median "$@"; meds[k]=$RESULT
+                    dec "$RESULT"; m=$RESULT; dec "$MIN"; lo=$RESULT; dec "$MAX"; hi=$RESULT
+                    row+=" $m ($lo-$hi) |"
+                else row+=" - |"; meds[k]=0
+                fi
+            done
+            for (( k = 1; k < ${#NAMES[@]}; k++ )); do
+                if (( meds[k] )); then ratio "${meds[0]}" "${meds[k]}"; else RESULT="-"; fi
+                row+=" $RESULT |"
+            done
+            say "$row"
+        done
+        tpipe_derived
         if (( ${#NOTEL[@]} )); then
             say ""
             for key in "${NOTEL[@]}"; do say "- side $key"; done

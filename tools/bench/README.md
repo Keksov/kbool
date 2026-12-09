@@ -16,7 +16,8 @@ alike.
 | `fvviewcases.sh ROOT CASE [N]` | one fvviews case in this process (ROOT's `kcl/fv.app`, `fv.views`, `fv.menus`); prints `LABEL MICROSECONDS` lines and `# note` lines (`# calls` / `# writes`) |
 | `imgcases.sh ROOT CASE [N]` | one image case (kkore's `kk.image`, ROOT's `kcl/fv.dlg`): starts in fresh processes; prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `fvservecases.sh ROOT CASE [N]` | one fvserve case (ROOT's `bin/fvserve`, headless, as a coprocess); prints `LABEL MICROSECONDS` lines and `# note` lines |
-| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`; a Markdown report |
+| `tpipecases.sh ROOT CASE [N]` | one tpipe case (ROOT's `kcl/tpipe`): microseconds per record of one sink or a bare read loop over a fixed producer; prints `LABEL MICROSECONDS` lines and `# note` lines (locale, bash, whether the `LC_ALL=C` prefix path is taken) |
+| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe`; a Markdown report |
 | `prepare.sh DEST SPEC...` | builds sides: kbool copies with kklass, kcl and/or kkore at a ref (`pointer` = as checked out), optionally patched from `variants/` |
 | `ci.conf` | what `.github/workflows/bench.yml` runs on a push to the `perf` branch |
 
@@ -28,8 +29,8 @@ bash tools/bench/prepare.sh /tmp/sides old=main cur=pointer   # prints the side 
 bash tools/bench/bench.sh old=/tmp/sides/old cur=/tmp/sides/cur -- call
 ```
 
-`--n N` sets the calls (call, drift), actions (fv, fvviews) or starts (image) per
-measurement; without it call and drift take 2000, fv and fvviews 10, image 5
+`--n N` sets the calls (call, drift), actions (fv, fvviews), records (tpipe) or starts (image) per
+measurement; without it call and drift take 2000, fv and fvviews 10, tpipe 20000, image 5
 (fvdlg: 5 starts; fvserve: 20 round trips per latency row).
 
 ## Sides: `prepare.sh` specs
@@ -360,11 +361,56 @@ bash tools/bench/bench.sh --rounds 3 cur=. -- fvviews fvserve
 bash tools/bench/fvservecases.sh . srv-active 10                      # one case
 ```
 
+## The tpipe suite
+
+What the sinks of kcl `tpipe` cost per record, and what the `LC_ALL=C` prefix
+adds on bash 5.1 / 5.2 (kcl read audit R2): on those versions `read` in a UTF-8
+locale takes a lone UTF-8 lead byte and the delimiter after it as one character,
+so tpipe's sinks (`each`, `toList`, `first`, `count`) read under an `LC_ALL=C`
+prefix there; on bash 5.3 they never do. Pin kcl in `SIDES` (the commit before
+the change as the first side, e.g. `old=kcl@<full sha> cur=pointer`) and read the
+5.1 / 5.2 rows against the 5.3 ones. `tpipecases.sh` loads ROOT's
+`kcl/tpipe/tpipe.sh`, runs in `LC_ALL=C.UTF-8` (the first UTF-8 locale found when
+there is no such one: the prefix is only taken in a UTF-8 locale) and says in its
+`#` notes which locale and bash it used and whether this tpipe takes the prefix
+path there. One fixed producer serves every row: a function whose single builtin
+`printf` writes N short ASCII lines (`r0` .. `rN-1`) through a process
+substitution; each case measures one call (or loop) over N records, after one
+untimed warm-up call over three records, and divides by N. Four cases:
+
+| row | case | what is timed (microseconds per record) |
+|---|---|---|
+| `tp.each` | `tp-each` | `TPipe.each` with a no-op plain function callback |
+| `tp.count` | `tp-count` | `TPipe.count`: the loop alone, no callback |
+| `tp.toList` | `tp-tolist` | `TPipe.toList` into a minimal kklass class whose `Add` does nothing. It adds one kklass instance call per record to the `each` loop: that dispatch (hundreds of microseconds on a slow runner) dwarfs the prefix, so this row shows the prefix as a small share of a big number and carries more noise than the others |
+| `tp.bare` | `tp-bare` | the reference: a bare `while IFS= read -r line; do n=$((n+1)); done < <(producer)` in the run's locale, no prefix |
+| `tp.bare.C` | `tp-bare` | the same loop with `LC_ALL=C` as a prefix on every `read`: the prefix's price without tpipe |
+| `tp.producer` | `tp-bare` | the producer alone, into `/dev/null`: reported, not subtracted (the producer runs in another process, overlapping the reader, so the sink rows do not contain it) |
+
+`--n N` = records per measurement (default 20000: the 5.1 / 5.2 prefix is a few
+microseconds per record, a call is above timer noise, a row stays under a few
+seconds). Each sink's record count is checked against N (a wrong count fails the
+case). The table shows the median of the rounds in microseconds per record
+(min-max) per side and each side's ratio to the first; the derived rows (per
+side, from the medians) are `tp.each` / `tp.count` / `tp.toList` minus `tp.bare`
+(the sink's overhead over a bare loop, microseconds per record), the same
+divided by `tp.bare`, and `tp.bare.C - tp.bare` (the prefix itself). What to
+read: on bash 5.1 / 5.2 the `cur` / `old` ratio of `tp.each` and `tp.count` is the
+prefix's price, on 5.3 it is about 1.00; `tp.bare.C - tp.bare` is the same price
+without tpipe's own work. One measurement takes about N x 50 us on a slow
+runner (about a second); a row (4 cases x sides x rounds, tpipe loaded in each
+process) takes about a minute or two.
+
+```bash
+bash tools/bench/bench.sh --rounds 3 --n 5000 old=/tmp/sides/old cur=/tmp/sides/cur -- tpipe
+bash tools/bench/tpipecases.sh . tp-each 5000                          # one case
+```
+
 ## CI
 
 On GitHub, `bench.yml` runs the same on Linux (host and containers, bash 5.1 to
 5.3, musl and glibc), macOS and Windows (Git-bash, MSYS2, Cygwin). `ci.conf`
-holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image`, `fvdlg` and `fvserve`; for kcl
+holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image`, `fvdlg`, `fvserve` and `tpipe`; for kcl
 comparisons pin kcl in `SIDES`, e.g. `main=kcl@main cur=pointer`, for the image suite
 kkore, e.g. `i3=kkore@<full sha> cur=pointer`); a manual run
 overrides them with its inputs. Runner timings vary by 10–30% between machines:
