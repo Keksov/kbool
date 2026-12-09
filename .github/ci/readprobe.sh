@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # .github/ci/readprobe.sh -- the kcl read audit's probe matrix (kcl
-# docs/dev/read-audit/PLAN.md, R0). A diagnostic for the CI log: it never
+# docs/dev/archive/read-audit/PLAN.md, R0). A diagnostic for the CI log: it never
 # fails and ends in a few seconds. Two "read probe:" lines.
 #
 # Line 1, "lead-LF": a lone UTF-8 lead byte (c3, e2 82) right before the
