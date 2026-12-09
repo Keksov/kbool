@@ -32,6 +32,8 @@ for t in bash git gawk sed grep find diff timeout nc; do
 done
 echo "$v"
 bash --version | sed -n 1p
+sh .github/ci/pyprobe.sh
+bash .github/ci/readprobe.sh
 for t in sed gawk grep nc; do
     printf '%-5s %s\n' "$t" "$(cygcheck -f "$(command -v "$t")" 2>/dev/null)"
 done

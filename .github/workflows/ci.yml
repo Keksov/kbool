@@ -175,6 +175,8 @@ jobs:
           for t in bash ls od head tail sed awk grep find nc; do
             printf '%-5s %s: %s\n' "$t" "$(readlink -f "$(command -v "$t")")" "$("$t" --version 2>&1 | head -1)"
           done
+          sh .github/ci/pyprobe.sh
+          bash .github/ci/readprobe.sh
 
       - name: gate
         id: gate
@@ -311,6 +313,8 @@ jobs:
           # appended at the END, never via GITHUB_PATH (that prepends): only the names missing
           # from /usr/bin (timeout, ...) resolve there; ktool finds the g-names in brew's bin
           if [ "$GNUBIN" = yes ]; then PATH="$PATH:$(brew --prefix coreutils)/libexec/gnubin"; export PATH; fi
+          sh .github/ci/pyprobe.sh
+          bash .github/ci/readprobe.sh
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
@@ -446,6 +450,8 @@ jobs:
           run: |
             set +e   # the action runs the script under `sh -e`: the gate's rc must not end it
             ws=$(pwd)
+            sh .github/ci/pyprobe.sh
+            bash .github/ci/readprobe.sh
             rc=5
             if ! suites=$(sh .github/ci/suites.sh); then
               rc=2
@@ -582,6 +588,8 @@ jobs:
           if [ ! -x "$KCL_NC" ]; then echo "::error::no nc.exe at $KCL_NC"; exit 5; fi
           export KCL_NC
           "$GBASH" --version | sed -n 1p
+          sh .github/ci/pyprobe.sh
+          "$GBASH" .github/ci/readprobe.sh
           set +e
           "$KCL_NC" -h 2>&1 | sed -n 1p
           if suites=$(sh .github/ci/suites.sh); then
@@ -612,6 +620,8 @@ jobs:
           mkdir -p "$OUT"
           export KT_GATE_BASHES=/usr/bin/bash
           /usr/bin/bash --version | sed -n 1p
+          sh .github/ci/pyprobe.sh
+          /usr/bin/bash .github/ci/readprobe.sh
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose

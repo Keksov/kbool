@@ -80,6 +80,8 @@ command -v bash >/dev/null 2>&1 || fail "no bash in the image"
 command -v su >/dev/null 2>&1 || fail "no su in the image"
 bash --version | head -1
 if [ -r /etc/os-release ]; then ( . /etc/os-release; echo "$PRETTY_NAME" ); fi
+sh /src/.github/ci/pyprobe.sh
+bash /src/.github/ci/readprobe.sh
 
 set +e
 # GATE_SUITES (docker run -e): the manual run's suites; suites.sh validates them (letters,
