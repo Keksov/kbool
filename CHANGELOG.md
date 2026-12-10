@@ -15,6 +15,41 @@ Phase names such as "launch L5.4" refer to
 [docs/dev/LAUNCH_PLAN.md](docs/dev/LAUNCH_PLAN.md). Commit hashes in parentheses
 point at the change for readers who want the diff.
 
+## Unreleased
+
+### Reads under bash 5.1/5.2 and a readonly LC_ALL (2026-12-10, the read audit)
+
+On bash 5.1 and 5.2 in a UTF-8 locale, `read` joins a line that ends in a lone
+UTF-8 lead byte (a Latin-1 `é`, for example) with the next line. On the last
+line, it keeps the newline in the value. Bash 5.3 is not affected. Every
+`read` in kklass, kkore and ktests was checked:
+
+* **kklass**: `.kkp` compilation, `loadObjects` and the generated
+  `fromString` no longer lose or merge a record holding such a byte. The
+  compiler's path splits work the same way. Details are in the
+  [kklass changelog](https://github.com/Keksov/kklass/blob/main/CHANGELOG.md).
+* **kkore**: when `LC_ALL` is readonly and not `C` or `POSIX`, an image
+  start loads the units the normal way, without any message, and writes no
+  image. A readonly `C` or `POSIX` start still uses the image. Under `set -e`,
+  an `LC_ALL=C` prefix on a command ends the shell if `LC_ALL` is readonly,
+  even inside a `{ …; } 2>/dev/null` group. kkore no longer uses such
+  prefixes. Details are in the
+  [kkore changelog](https://github.com/Keksov/kkore/blob/main/CHANGELOG.md).
+* **ktests**: on bash 5.1/5.2 the runner could report a test file as passed
+  when a fatal bash error followed a line ending in a Latin-1 byte. That is
+  fixed. The runner also no longer hangs on a test output of 65536..65663
+  bytes on Git-bash, MSYS2 and Cygwin, and it scans test output 6 to 29 times
+  faster. Details are in the
+  [ktests changelog](https://github.com/Keksov/ktests/blob/main/CHANGELOG.md).
+* Each repository has a lint test that flags any new `read` that is unsafe
+  in this way: kklass 156, kkore 030, ktests 063 and kcl 016.
+
+### Lazy classes, first stage (2026-12-10)
+
+* kklass can register a class whose text is evaluated the first time the
+  class is used (`kk._lazy_reg`). Nothing uses it yet. The next stage makes
+  kkore images load fv's classes this way, to shorten the image start.
+
 ## 0.1.1 — 2026-11-08
 
 ### Faster method calls (2026-11-08, kklass round K)
