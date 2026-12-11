@@ -40,6 +40,13 @@
 #              image.hit.fvdlg.lazy  the hit through the v2 image
 #                                (KBOOL_IMAGE_LAZY=on): the start creates only
 #                                the eager classes, the others ride as texts
+#              image.hit.fvdlg.lazy.msgbox  the lazy hit, then kk._lazy_need of
+#                                the classes fvdlg --msgbox makes that are still
+#                                lazy (LZ_MSGBOX, in its order): the start plus
+#                                what a msgbox loads later -- the row the flip
+#                                rule reads (LAZY_PLAN §1.4 projected it so)
+#              image.hit.fvdlg.msgbox  its eager twin: the same script through
+#                                the v1 image (nothing is lazy: no load)
 #              image.bash, image.kbool  references: a bare bash start; a start
 #                                that only sources kbool.sh
 #   img-chain  image.hit.chain   `kk.uses tstringlist; kk.image fv.dlg`, a hit
@@ -192,6 +199,17 @@ printf "pid=%s\n" "${__KK_UNIT_PID[fv.dlg]-image}"'
 mk lzchk.sh 'source "$1/kbool.sh" || exit 2
 kk.image fv.dlg || exit 3
 printf "%s %s\n" "${__KK_UNIT_PID[fv.dlg]-image}" "${#_KKLASS_LAZY[@]}"'
+# the hit plus the msgbox classes still lazy (none through a v1 image): $2 the list
+mk hitmsg.sh 'source "$1/kbool.sh" || exit 2
+kk.image fv.dlg || exit 3
+for c in $2; do
+    [[ -n ${_KKLASS_LAZY[$c]+x} ]] || continue
+    kk._lazy_need "$c"
+    (( $? != 1 )) || exit 4
+done
+printf "%s\n" "$EPOCHREALTIME"'
+# the classes fvdlg --msgbox makes, in the order it makes them (imgbody.sh too)
+LZ_MSGBOX="TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton"
 
 US=0
 # run SCRIPT DIR OFF CHECK [ARG...] -> US: one start, launch -> its mark (us); rc 1 on a failure
@@ -290,6 +308,14 @@ img-hit)
             LZ=on run hit.sh "$D" "" "" || { echo "# image.hit.fvdlg.lazy: a start failed"; exit 3; }
             S[lazy]=$(( ${S[lazy]:-0} + US ))
         fi
+        if (( ok[0] )); then
+            run hitmsg.sh "$D" "" "" "$LZ_MSGBOX" || { echo "# image.hit.fvdlg.msgbox: a start failed"; exit 3; }
+            S[msg]=$(( ${S[msg]:-0} + US ))
+        fi
+        if (( okl )); then
+            LZ=on run hitmsg.sh "$D" "" "" "$LZ_MSGBOX" || { echo "# image.hit.fvdlg.lazy.msgbox: a start failed (or a class load failed)"; exit 3; }
+            S[lazymsg]=$(( ${S[lazymsg]:-0} + US ))
+        fi
         run hit.sh "$D" off "" || { echo "# image.load.fvdlg: a start failed"; exit 3; }
         S[load]=$(( ${S[load]:-0} + US ))
         run src.sh "$D" "" "" && S[kbool]=$(( ${S[kbool]:-0} + US ))
@@ -299,6 +325,8 @@ img-hit)
     mean image.load.fvdlg "${S[load]}" "$N"
     (( ${#modes[@]} > 1 && ok[1] )) && mean image.hit.fvdlg.dates "${S[hitdates]}" "$N"
     (( okl )) && mean image.hit.fvdlg.lazy "${S[lazy]}" "$N"
+    (( ok[0] )) && mean image.hit.fvdlg.msgbox "${S[msg]}" "$N"
+    (( okl )) && mean image.hit.fvdlg.lazy.msgbox "${S[lazymsg]}" "$N"
     mean image.kbool "${S[kbool]:-0}" "$N"
     mean image.bash "${S[bash]:-0}" "$N"
     for (( k = 0; k < ${#modes[@]}; k++ )); do

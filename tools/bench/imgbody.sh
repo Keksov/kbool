@@ -48,8 +48,9 @@
 # Lazy images (kklass/docs/dev/LAZY_PLAN.md §7.1, stage L3): the v2 image of
 # the same request (KBOOL_IMAGE_LAZY=on, its own file) is sourced whole in the
 # same loader (lazy: `@ whole`), then, at the top level, kk._lazy_need of the
-# classes fvdlg --msgbox makes, in the order it makes them (LZ_MSGBOX; rc 2,
-# an eager class, is skipped; their ancestors load with them: `@ need`). A
+# classes fvdlg --msgbox makes that are still lazy after the source, in the
+# order it makes them (LZ_MSGBOX; the dump process writes that list, so an
+# eager class is never timed; their ancestors load with them: `@ need`). A
 # dump process first (not timed) records which classes those calls loaded
 # (L of them) and the names their lazy texts define (`declare -g` lines,
 # `NAME () ` function heads); the same names are cut from the v1 image (their
@@ -393,10 +394,19 @@ __kk_imb_load() {
 __kk_imb_out="" __kk_imb_fns=()
 __kk_imb_load "$2" "$3" "$4" || { printf '@ fail %s\n' "$?"; exit 3; }
 if [[ $2 == lazy || $2 == dump-lazy ]]; then
-    # the msgbox classes, as fvdlg makes them (rc 2: not lazy, an eager class)
-    mapfile -t __kk_imb_need < "$3/lazy.need"
+    # the msgbox classes still lazy after the source, as fvdlg makes them
+    # (dump-lazy writes that list from lazy.all: an eager class is never
+    # timed, so `@ need` / L counts lazy loads only)
     __kk_imb_p0=${#_KKLASS_LAZY[@]}
     (( __kk_imb_p0 )) || { printf '@ fail: no class is lazy after the source\n'; exit 3; }
+    if [[ $2 == dump-lazy ]]; then
+        mapfile -t __kk_imb_need < "$3/lazy.all"
+        : > "$3/lazy.need"
+        for __kk_imb_c in "${__kk_imb_need[@]}"; do
+            [[ -z ${_KKLASS_LAZY[$__kk_imb_c]+x} ]] || printf '%s\n' "$__kk_imb_c" >> "$3/lazy.need"
+        done
+    fi
+    mapfile -t __kk_imb_need < "$3/lazy.need"
     declare -A __kk_imb_tx=()
     if [[ $2 == dump-lazy ]]; then
         # (each pending class's text, by its entry's TEXT_VAR: p|l|f US PARENT US OPTS US TEXT_VAR US STUBS)
@@ -487,7 +497,7 @@ EOF
     fi
     IMG=$IMG1
     if (( okl )); then
-        printf '%s\n' $LZ_MSGBOX > "$P/lazy.need"
+        printf '%s\n' $LZ_MSGBOX > "$P/lazy.all"
         out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/body.sh" "$ROOT" dump-lazy "$P" "$IMG2" 2>/dev/null) \
             || { echo "# image.body.lazy: the v2 load failed (rc $?${out:+, ${out#@ }}): no lazy rows"; okl=0; }
     fi

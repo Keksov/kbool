@@ -305,11 +305,19 @@ dlg-proc)
     mean dlg1.proc.load "$SL" "$N"
     mean dlg1.proc.bash "$SB" "$N"
     echo "# dlg1.proc.gauge: its launch -> exit row includes the end-of-stdin read; the frame row is the one that matters"
+    # a writer's marker now means a start of the timing missed (its writer may
+    # still run: the nonce changes only when it ends), so: the note, the
+    # writer waited for, then the nonces
+    for f in "$D"/*.bg; do
+        [[ -e $f ]] || continue
+        echo "# dlg-proc: a background writer ran after the timing (${f##*/}): a start missed"
+        break
+    done
+    bgwait "$D" 150 || echo "# dlg-proc: a background writer still ran 150 s after the timing (stopped)"
     nonce "$D"
     if (( ok )) && [[ $NONCE != "$n0" ]]; then echo "# dlg1.proc.*.image: the image was written again during the timing (not every start was a hit)"; fi
     nonce "$D" v2
-    if (( okl )) && [[ $NONCE != "$nl0" ]]; then echo "# dlg1.proc.msgbox.image.lazy: the v2 image was written again during the timing (not every start was a hit)"; fi
-    bgwait "$D" 30 || echo "# dlg-proc: a background writer ran after the timing (stopped)" ;;
+    if (( okl )) && [[ $NONCE != "$nl0" ]]; then echo "# dlg1.proc.msgbox.image.lazy: the v2 image was written again during the timing (not every start was a hit)"; fi ;;
 dlg-miss)
     M=$W/miss
     rm -rf -- "$M"

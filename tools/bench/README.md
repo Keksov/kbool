@@ -253,10 +253,12 @@ nonce shows that no start wrote it again.
 | `image.body.arrays.compound`, `image.body.classes.compound` | another process: those two parts with every array folded into `X=([k]=v …)` (non-plain or empty keys and values with `\r` stay per element, on every runtime; the tail never) — what a compound image format would give; notes check that the split and the compound loads equal the whole load (`declare -p` of the `#V` names, `declare -f` of the functions) |
 | `image.alt.first`, `image.alt.start` | two scripts in two folders alternate over 10 starts (the second folder holds a copy of `fv.dlg.sh`, so its request is another image): the mean of starts 1–2 (the two misses) and of starts 3–10 (hits); a note counts the images written in starts 3–10 (must be 0) |
 | `image.hit.fvdlg.lazy` | `image.hit.fvdlg` through the **lazy image** (`KBOOL_IMAGE_LAZY=on`, format v2: the start creates only the eager classes, the others ride as texts evaluated at their first use), interleaved with the eager hit |
+| `image.hit.fvdlg.lazy.msgbox` | the lazy hit, then `kk._lazy_need` of the classes `fvdlg --msgbox` makes that are still lazy (`TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton`, in that order; ancestors load with their class): the start plus what a msgbox loads later — the row the flip rule reads |
+| `image.hit.fvdlg.msgbox` | its eager twin: the same script through the v1 image (nothing lazy, no load), interleaved |
 | `image.check.lazy` | `image.check` of the v2 image (its clash check also covers the stub names); the check rows are interleaved |
 | `image.miss.fvdlg.lazy` | `image.miss.fvdlg` with `KBOOL_IMAGE_LAZY=on`: the v2 writer, whose simulated start loads every lazy class; `.PART` as above plus `.lazy` (choosing the lazy classes and making their texts; a note says how many of how many classes are lazy) |
 | `image.body.lazy` | the v2 image sourced whole in the same loader as `image.body.whole` (no hooks) |
-| `image.body.lazy.msgbox` | the same plus `kk._lazy_need` of the classes `fvdlg --msgbox` makes, in the order it makes them (`TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton`; an eager one is skipped, ancestors load with their class), one process |
+| `image.body.lazy.msgbox` | the same plus `kk._lazy_need` of the classes `fvdlg --msgbox` makes that are still lazy after the source, in the order it makes them (`TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton`; an eager one is never timed, ancestors load with their class), one process |
 | `image.body.lazy.perclass` | `(lazy.msgbox − lazy) / L`, L = the lazy classes those calls loaded (a note names them): one class's lazy load — the eval of its `declare -g` one-statement text plus the loader |
 | `image.body.eager.perclass` | the same L classes cut from the v1 image (the variable blocks as the writer wrote them, element lines, and the function texts — exactly the names their lazy texts define), sourced alone in another process, / L: their share of the eager body. The cut is checked like the split (`declare -p` / `declare -f` of those names after the cut and after the whole v1 image) |
 
@@ -273,14 +275,17 @@ nonce after the timing (written again: a note).
 Derived rows (from the medians, per side): `image.hit.fvdlg / image.load.fvdlg`,
 `image.hit.chain - image.load.tstringlist` and its ratio to `image.hit.fvdlg`,
 and `image.hit.fvdlg - image.hit.fvdlg.dates` (the `stat` fork) where measured;
-each lazy row over its eager row (`image.hit.fvdlg.lazy / image.hit.fvdlg`,
+each lazy row over its eager row (`image.hit.fvdlg.lazy.msgbox /
+image.hit.fvdlg.msgbox` — the flip rule's ratio —, `image.hit.fvdlg.lazy / image.hit.fvdlg`,
 `image.check.lazy / image.check`, `image.body.lazy / image.body.whole`,
 `image.body.lazy.msgbox / image.body.whole`, `image.body.lazy.perclass /
 image.body.eager.perclass` — LAZY_PLAN §7.1's question, the shadow-proof
 `declare -g` form against the element lines — and `image.miss.fvdlg.lazy /
 image.miss.fvdlg`); `image.miss.fvdlg.total / 120 s` and
 `image.miss.fvdlg.lazy.total / 120 s`: the writer against kimgbg's hard limit
-for a background writer (the foreground writer here does the same work).
+for a background writer. They time an idle foreground writer; the real background
+writer does the same work under nice and under the user's load (the L2 critic saw 72 s
+grow to 125 s and be killed), so read ~0.5 as the warning level, not 1.
 Notes: `image.forks.MODE` — the forks of one hit per check mode (`dates`,
 `stat`, `hash`), counted from an xtrace whose `PS4` holds `$BASHPID` (a traced
 line with another pid is a fork; a main-shell command word that is a file on
@@ -346,7 +351,8 @@ dlg1.proc.W` and `dlg1.proc.W.image - dlg1.proc.W.image.frame` (ms, first frame
 → exit); `dlg1.proc.msgbox.image.frame - dlg1.proc.bash` (ms: fv.dlg's own cost
 over a bare bash); `dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame`;
 `fvdlg.miss / dlg1.proc.msgbox`; `dlg1.proc.msgbox.image.lazy / dlg1.proc.msgbox.image`
-(and the same for `.frame`, `.loaded`); and, only when the `fvviews` suite ran in the
+and the same for `.frame` (not `.loaded`: the lazy classes load after that mark); and,
+only when the `fvviews` suite ran in the
 same run with `views-list-80` (its `80x24.standin.down` row, the stand-in),
 `dlg1.80x24.W.inproc / 80x24.standin.down` and the same for `.session`
 (§6.2: ≤ 14× / 17× and ≤ 9× / 12×). Targets (§6.2, CI Linux): the first frame
@@ -456,4 +462,6 @@ comparisons pin kcl in `SIDES`, e.g. `main=kcl@main cur=pointer`, for the image 
 kkore, e.g. `i3=kkore@<full sha> cur=pointer`); a manual run
 overrides them with its inputs. Runner timings vary by 10–30% between machines:
 compare the sides of one row (the ratio columns), not absolute numbers across
-runs. Benchmarks give no pass/fail verdict.
+runs. Benchmarks give no pass/fail verdict. bench.sh writes `--out` before each suite
+and at the end, so a job cut by its timeout still uploads the suites it finished (the
+artifact; the step summary is appended only when the step ends).

@@ -83,8 +83,9 @@
 #            fvviews, 20000 records for tpipe, 5 starts for image and fvdlg,
 #            20 round trips per fvserve latency row.
 # Rounds interleave the sides (A B A B ...), so machine noise hits all sides alike.
-# Output: a Markdown report on stdout and in FILE. Plain bash, no tools but uname
-# (and mktemp / rm for the image suite's temp folder).
+# Output: a Markdown report on stdout and in FILE (FILE written again before each
+# suite and at the end: a run cut short keeps the suites it finished). Plain
+# bash, no tools but uname (and mktemp / rm for the image suite's temp folder).
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -251,7 +252,7 @@ sms() { if (( $1 >= 0 )); then ms "$1"; else ms $(( -$1 )); RESULT="-$RESULT"; f
 # fv.dlg's own cost) and the image / plain first frame (msgbox); the first
 # call (the background writer started) / the plain load (IMG-D10: about 1,
 # never the writer's seconds); the lazy image's msgbox rows over the eager
-# image's (exit, first frame, loaded; LAZY_PLAN stage L3); the in-process
+# image's (exit, first frame; LAZY_PLAN stage L3); the in-process
 # rows / the fvviews suite's 80x24.standin.down of the same run (only when
 # that row exists)
 fvdlg_derived() {
@@ -272,8 +273,9 @@ fvdlg_derived() {
         med dlg-proc "$k" dlg1.proc.bash; s=$RESULT
         if (( x && s )); then sms $(( x - s )); say "| dlg1.proc.msgbox.image.frame - dlg1.proc.bash (ms: our own cost over a bare bash) | ${NAMES[k]} | $RESULT |"; fi
         if (( x && l )); then ratio "$l" "$x"; say "| dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame | ${NAMES[k]} | $RESULT |"; fi
-        # the lazy image (KBOOL_IMAGE_LAZY=on, v2) over the eager one (LAZY_PLAN stage L3)
-        for w in "" .frame .loaded; do
+        # the lazy image (KBOOL_IMAGE_LAZY=on, v2) over the eager one (LAZY_PLAN
+        # stage L3); not .loaded: the lazy classes load after that mark
+        for w in "" .frame; do
             med dlg-proc "$k" "dlg1.proc.msgbox.image.lazy$w"; h=$RESULT
             med dlg-proc "$k" "dlg1.proc.msgbox.image$w"; x=$RESULT
             if (( h && x )); then ratio "$x" "$h"; say "| dlg1.proc.msgbox.image.lazy$w / dlg1.proc.msgbox.image$w | ${NAMES[k]} | $RESULT |"; fi
@@ -296,7 +298,8 @@ fvdlg_derived() {
 # from the medians: hit / load, the chained hit minus tstringlist's own load
 # and its ratio to the unchained hit, and (where measured) the share of the
 # stat fork (the hit in stat mode minus the hit in dates mode); the lazy
-# rows over their eager rows (LAZY_PLAN stage L3: hit, check, body, the
+# rows over their eager rows (LAZY_PLAN stage L3: the hit with the msgbox
+# loads -- the flip rule's row --, the hit, check, body, the
 # msgbox body, a class's lazy load over its eager share, the miss) and the
 # writer's total over kimgbg's 120 s limit for a background writer
 image_derived() {
@@ -323,7 +326,8 @@ image_derived() {
             say "| image.hit.fvdlg - image.hit.fvdlg.dates (ms: the stat fork) | ${NAMES[k]} | $r |"
         fi
         # lazy images (KBOOL_IMAGE_LAZY=on, v2) over their eager (v1) rows, LAZY_PLAN stage L3
-        for l in image.hit.fvdlg.lazy:image.hit.fvdlg:img-hit image.check.lazy:image.check:img-check \
+        for l in image.hit.fvdlg.lazy.msgbox:image.hit.fvdlg.msgbox:img-hit \
+                 image.hit.fvdlg.lazy:image.hit.fvdlg:img-hit image.check.lazy:image.check:img-check \
                  image.body.lazy:image.body.whole:img-body image.body.lazy.msgbox:image.body.whole:img-body \
                  image.body.lazy.perclass:image.body.eager.perclass:img-body image.miss.fvdlg.lazy:image.miss.fvdlg:img-miss; do
             c=${l##*:} r=${l%:*}
@@ -395,6 +399,9 @@ tpipe_derived() {
 }
 
 for suite in "${SUITES[@]}"; do
+    # (the report so far, after each suite: a job that times out keeps the
+    # finished suites in its artifact)
+    [[ -n $OUT ]] && printf '%s' "$REPORT" > "$OUT"
     case $suite in
         call)  cases=("${CALL_CASES[@]}") script=cases.sh n=${N:-2000} ;;
         drift) cases=("${DRIFT_CASES[@]}") script=cases.sh n=${N:-2000} ;;

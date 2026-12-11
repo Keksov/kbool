@@ -303,6 +303,14 @@ srv-start)
     done
     mean srv.start.hello "$sum" "$S"
     (( okl )) && mean srv.start.hello.lazy "$suml" "$S"
+    # a writer's marker now means a start missed (the nonce changes only when
+    # its writer ends): the note, the writer waited for, then the nonces
+    for f in "$D"/*.bg; do
+        [[ -e $f ]] || continue
+        echo "# srv-start: a background writer ran after the timing (${f##*/}): a start missed"
+        break
+    done
+    bgwait 150 || echo "# srv-start: a background writer still ran 150 s after the timing (stopped)"
     nonce
     [[ -z $n0 || $NONCE == "$n0" ]] || echo "# srv.start.hello: the image was written again during the timing (not every start was a hit)"
     nonce v2
