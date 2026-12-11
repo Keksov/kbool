@@ -9,9 +9,20 @@
 # when bench.sh set it (one folder per side, shared by the cases of a run,
 # removed by bench.sh), else a folder of its own (mktemp -d, removed at exit).
 # The user's image cache is never read or written. KBOOL_IMAGE,
-# KBOOL_IMAGE_CHECK, KBOOL_IMAGE_CHAIN and VERBOSE_KKLASS of the caller are
-# dropped; the caller's locale is kept (and named in a note: the hit path's
-# text work costs more under a UTF-8 locale).
+# KBOOL_IMAGE_CHECK, KBOOL_IMAGE_CHAIN, KBOOL_IMAGE_LAZY and VERBOSE_KKLASS of
+# the caller are dropped; the caller's locale is kept (and named in a note:
+# the hit path's text work costs more under a UTF-8 locale).
+#
+# Lazy images (kklass/docs/dev/LAZY_PLAN.md stage L3): every row runs with
+# KBOOL_IMAGE_LAZY=off (format v1, every class loaded at the start: the rows'
+# meaning stays the same when kkore's default turns on), the `.lazy` rows
+# with KBOOL_IMAGE_LAZY=on (format v2: an image file of its own beside the v1
+# one, in the same folder), interleaved with their eager row in the same
+# measurement. A lazy row is printed only when its image says `# kbool image
+# v2` on line 1 (a kbool without lazy images writes v1 for both: a note, no
+# row); a lazy hit row also checks once that a start through it is a hit
+# with classes still lazy (a note names how many) and, after the timing,
+# that the image was not written again (its nonce), as the eager hit rows do.
 #
 # A "start" is a fresh process: `bash SCRIPT ROOT` where SCRIPT (in the temp
 # folder) sources ROOT/kbool.sh, runs the load and prints $EPOCHREALTIME;
@@ -26,6 +37,9 @@
 #              image.load.fvdlg  the same with KBOOL_IMAGE=off (interleaved)
 #              image.hit.fvdlg.dates  (Linux / macOS / BSD only) the hit with
 #                                KBOOL_IMAGE_CHECK=dates beside the default stat
+#              image.hit.fvdlg.lazy  the hit through the v2 image
+#                                (KBOOL_IMAGE_LAZY=on): the start creates only
+#                                the eager classes, the others ride as texts
 #              image.bash, image.kbool  references: a bare bash start; a start
 #                                that only sources kbool.sh
 #   img-chain  image.hit.chain   `kk.uses tstringlist; kk.image fv.dlg`, a hit
@@ -41,12 +55,21 @@
 #              image.check.chain the first call after `kk.uses tstringlist`
 #              image.check.dates (Linux / macOS / BSD only) image.check with
 #                                KBOOL_IMAGE_CHECK=dates
+#              image.check.lazy  image.check of the v2 image (its clash check
+#                                also covers the lazy classes' stub names)
+#              (the rows but .warm interleaved, one fresh process each)
 #   img-miss   image.miss.fvdlg  a first start (an empty image folder): the
 #                                normal load, then the writer; plus the writer's
 #                                profile as image.miss.fvdlg.PART rows (the
 #                                kimage.sh seam __KK_IMG_PROF; a kbool without
 #                                it gives the total only)
 #              image.miss.chain  the same on top of `kk.uses tstringlist`
+#              image.miss.fvdlg.lazy  image.miss.fvdlg with KBOOL_IMAGE_LAZY=on:
+#                                the v2 writer (its simulation loads every lazy
+#                                class), the parts as above (.lazy = choosing
+#                                the lazy classes and making their texts; a note
+#                                names how many); bench.sh prints .total / 120 s,
+#                                kimgbg's limit for a background writer
 #              (one start each per measurement; N is not used)
 #   img-alt    image.alt.first   two scripts in two folders alternate, 10 starts
 #              image.alt.start   (the second folder holds a copy of fv.dlg.sh, so
@@ -74,6 +97,17 @@
 #              per run: the split and the compound load each equal the whole
 #              load -- declare -p of the #V names, declare -f of the image's
 #              functions; a row whose load differs is not printed)
+#              image.body.lazy   the v2 image (KBOOL_IMAGE_LAZY=on) sourced whole
+#              image.body.lazy.msgbox  the same plus kk._lazy_need of the
+#                                classes fvdlg --msgbox makes, in the order it
+#                                makes them (their ancestors load with them)
+#              image.body.lazy.perclass  (lazy.msgbox - lazy) / L, L = the
+#                                classes those calls loaded
+#              image.body.eager.perclass  the same L classes cut from the v1
+#                                image (their variable blocks and functions, the
+#                                eager form), sourced alone, / L
+#              (interleaved with the rows above; the eager cut is checked
+#              against the whole v1 load as the split is)
 # N (default 5) = starts per measurement.
 set -u
 ROOT=${1:?usage: imgcases.sh ROOT CASE [N]}
@@ -84,7 +118,10 @@ N=${3:-5}
     || { echo "imgcases.sh: no kbool.sh, kcl/fv.dlg or kcl/tstringlist in '$ROOT'" >&2; exit 2; }
 [[ -f $ROOT/kkore/kimghit.sh ]] || { echo "imgcases.sh: this kbool has no kk.image (kkore/kimghit.sh)" >&2; exit 2; }
 case $CASE in img-hit|img-chain|img-check|img-miss|img-alt|img-forks|img-body) ;; *) echo "imgcases.sh: unknown case '$CASE'" >&2; exit 2 ;; esac
-unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN VERBOSE_KKLASS __KK_IMG_PROF
+unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN KBOOL_IMAGE_LAZY VERBOSE_KKLASS __KK_IMG_PROF
+# KBOOL_IMAGE_LAZY of every start this script makes: off (v1), `LZ=on CMD` for a lazy row
+LZ=off
+export KBOOL_IMAGE_LAZY=off    # (and every other start of this script: v1)
 
 # the temp folder: the side's under IMGBENCH_TMP, else our own
 side=${ROOT//[!A-Za-z0-9]/_}
@@ -150,13 +187,18 @@ set -x
 kk.image fv.dlg 2> /dev/null
 set +x
 printf "pid=%s\n" "${__KK_UNIT_PID[fv.dlg]-image}"'
+# a lazy start's state: `image` for a hit (no unit pid recorded), then the
+# classes still lazy (kklass's _KKLASS_LAZY) after it
+mk lzchk.sh 'source "$1/kbool.sh" || exit 2
+kk.image fv.dlg || exit 3
+printf "%s %s\n" "${__KK_UNIT_PID[fv.dlg]-image}" "${#_KKLASS_LAZY[@]}"'
 
 US=0
 # run SCRIPT DIR OFF CHECK [ARG...] -> US: one start, launch -> its mark (us); rc 1 on a failure
 run() {
     local t0 out
     t0=$EPOCHREALTIME
-    out=$(KBOOL_IMAGE_DIR=$2 KBOOL_IMAGE=$3 KBOOL_IMAGE_CHECK=$4 "$BASH" "$W/$1" "$ROOT" "${@:5}" 2> /dev/null) || return 1
+    out=$(KBOOL_IMAGE_DIR=$2 KBOOL_IMAGE=$3 KBOOL_IMAGE_CHECK=$4 KBOOL_IMAGE_LAZY=$LZ "$BASH" "$W/$1" "$ROOT" "${@:5}" 2> /dev/null) || return 1
     out=${out##*$'\n'}
     [[ $out == [0-9]*[.,][0-9]* ]] || return 1
     US=$(( 10#${out//[.,]/} - 10#${t0//[.,]/} ))
@@ -165,7 +207,7 @@ run() {
 IMG="" WHY=""
 valid() {
     local e
-    e=$(KBOOL_IMAGE_DIR=$1 KBOOL_IMAGE_CHECK=$2 "$BASH" "$W/probe.sh" "$ROOT" "$3" 2>&1 >"$W/probe.out")
+    e=$(KBOOL_IMAGE_DIR=$1 KBOOL_IMAGE_CHECK=$2 KBOOL_IMAGE_LAZY=$LZ "$BASH" "$W/probe.sh" "$ROOT" "$3" 2>&1 >"$W/probe.out")
     local rc=$?
     IMG=$(< "$W/probe.out")
     WHY=${e##*$'\n'}
@@ -192,6 +234,27 @@ nonce() {
     a=($l2)
     NONCE=${a[8]-}
 }
+# isv2 FILE LABEL -- rc 0 when FILE is a format v2 image (line 1 `# kbool
+# image v2 …`); else a note that LABEL has no row
+isv2() {
+    local l1=""
+    [[ -f $1 ]] && { IFS= read -r l1 < "$1"; } 2>/dev/null
+    [[ $l1 == '# kbool image v2 '* ]] && return 0
+    echo "# $2: no row: the image KBOOL_IMAGE_LAZY=on gave is no v2 image (line 1: ${l1:0:24}) -- a kbool without lazy images"
+    return 1
+}
+# lzhit LABEL -- rc 0 when a start with KBOOL_IMAGE_LAZY=on is a hit that
+# leaves classes lazy (a note names how many); else a note, rc 1
+lzhit() {
+    local out
+    out=$(KBOOL_IMAGE_DIR=$D KBOOL_IMAGE_LAZY=on "$BASH" "$W/lzchk.sh" "$ROOT" 2>/dev/null)
+    if [[ $out == "image "[1-9]* ]]; then
+        echo "# $1: a v2 hit; ${out#image } classes still lazy after the start"
+        return 0
+    fi
+    echo "# $1: no row: a start with KBOOL_IMAGE_LAZY=on is no lazy hit (pid / classes still lazy: ${out:-none})"
+    return 1
+}
 # mean LABEL SUM COUNT
 mean() { printf '%s %d.%d\n' "$1" $(( $2 / $3 )) $(( $2 * 10 / $3 % 10 )); }
 
@@ -209,6 +272,13 @@ img-hit)
             ok[k]=0; n0[k]=""; echo "# image.hit.fvdlg${m:+.$m}: no valid image after three starts ($WHY)"
         fi
     done
+    # the lazy hit: the v2 image (another key: another file in the same folder)
+    okl=0 nl0=""
+    if LZ=on warm hit.sh "$D" "" -; then
+        if isv2 "$IMG" image.hit.fvdlg.lazy && lzhit image.hit.fvdlg.lazy; then okl=1; nonce "$IMG"; nl0=$NONCE; fi
+    else
+        echo "# image.hit.fvdlg.lazy: no valid image after three starts ($WHY)"
+    fi
     declare -A S=()
     for (( i = 0; i < N; i++ )); do
         for (( k = 0; k < ${#modes[@]}; k++ )); do
@@ -216,6 +286,10 @@ img-hit)
             run hit.sh "$D" "" "${modes[k]}" || { echo "# image.hit.fvdlg${modes[k]:+.${modes[k]}}: a start failed"; exit 3; }
             S[hit${modes[k]}]=$(( ${S[hit${modes[k]}]:-0} + US ))
         done
+        if (( okl )); then
+            LZ=on run hit.sh "$D" "" "" || { echo "# image.hit.fvdlg.lazy: a start failed"; exit 3; }
+            S[lazy]=$(( ${S[lazy]:-0} + US ))
+        fi
         run hit.sh "$D" off "" || { echo "# image.load.fvdlg: a start failed"; exit 3; }
         S[load]=$(( ${S[load]:-0} + US ))
         run src.sh "$D" "" "" && S[kbool]=$(( ${S[kbool]:-0} + US ))
@@ -224,6 +298,7 @@ img-hit)
     (( ok[0] )) && mean image.hit.fvdlg "${S[hit]}" "$N"
     mean image.load.fvdlg "${S[load]}" "$N"
     (( ${#modes[@]} > 1 && ok[1] )) && mean image.hit.fvdlg.dates "${S[hitdates]}" "$N"
+    (( okl )) && mean image.hit.fvdlg.lazy "${S[lazy]}" "$N"
     mean image.kbool "${S[kbool]:-0}" "$N"
     mean image.bash "${S[bash]:-0}" "$N"
     for (( k = 0; k < ${#modes[@]}; k++ )); do
@@ -232,7 +307,12 @@ img-hit)
         valid "$D" "$m" -
         nonce "$IMG"
         [[ $NONCE == "${n0[k]}" ]] || echo "# image.hit.fvdlg${m:+.$m}: the image was written again during the timing (not every start was a hit)"
-    done ;;
+    done
+    if (( okl )); then
+        LZ=on valid "$D" "" -
+        nonce "$IMG"
+        [[ $NONCE == "$nl0" ]] || echo "# image.hit.fvdlg.lazy: the image was written again during the timing (not every start was a hit)"
+    fi ;;
 img-chain)
     if ! warm chain.sh "$D" "" chain; then echo "# image.hit.chain: no valid image after three starts ($WHY)"; okc=0; else okc=1; fi
     nonce "$IMG"; n0=$NONCE
@@ -251,29 +331,44 @@ img-chain)
         [[ $NONCE == "$n0" ]] || echo "# image.hit.chain: the image was written again during the timing (not every start was a hit)"
     fi ;;
 img-check)
-    rows=("image.check||-" "image.check.chain||chain")
-    (( POSIX )) && rows+=("image.check.dates|dates|-")
-    for r in "${rows[@]}"; do
-        IFS='|' read -r lab m k <<< "$r"
+    # LABEL|CHECK|KIND|LAZY; every row warmed first, then the rows interleaved
+    rows=("image.check||-|off" "image.check.chain||chain|off")
+    (( POSIX )) && rows+=("image.check.dates|dates|-|off")
+    rows+=("image.check.lazy||-|on")
+    ok=() s=()
+    for (( j = 0; j < ${#rows[@]}; j++ )); do
+        IFS='|' read -r lab m k lz <<< "${rows[j]}"
         sc=hit.sh; [[ $k == chain ]] && sc=chain.sh
-        if ! warm "$sc" "$D" "$m" "$k"; then echo "# $lab: no valid image after three starts ($WHY)"; continue; fi
-        s=0
-        for (( i = 0; i < N; i++ )); do
-            out=$(KBOOL_IMAGE_DIR=$D KBOOL_IMAGE_CHECK=$m "$BASH" "$W/check.sh" "$ROOT" "$k" 1 2>/dev/null) || { echo "# $lab: the check said 'not valid'"; exit 3; }
-            s=$(( s + ${out%% *} ))
+        ok[j]=0 s[j]=0
+        if ! LZ=$lz warm "$sc" "$D" "$m" "$k"; then echo "# $lab: no valid image after three starts ($WHY)"; continue; fi
+        [[ $lz == off ]] || isv2 "$IMG" "$lab" || continue
+        ok[j]=1
+    done
+    for (( i = 0; i < N; i++ )); do
+        for (( j = 0; j < ${#rows[@]}; j++ )); do
+            (( ok[j] )) || continue
+            IFS='|' read -r lab m k lz <<< "${rows[j]}"
+            out=$(KBOOL_IMAGE_DIR=$D KBOOL_IMAGE_CHECK=$m KBOOL_IMAGE_LAZY=$lz "$BASH" "$W/check.sh" "$ROOT" "$k" 1 2>/dev/null) || { echo "# $lab: the check said 'not valid'"; exit 3; }
+            s[j]=$(( s[j] + ${out%% *} ))
         done
-        mean "$lab" "$s" "$N"
+    done
+    for (( j = 0; j < ${#rows[@]}; j++ )); do
+        (( ok[j] )) || continue
+        lab=${rows[j]%%|*}
+        mean "$lab" "${s[j]}" "$N"
         if [[ $lab == image.check ]]; then
-            out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/check.sh" "$ROOT" - $(( N + 1 )) 2>/dev/null) || { echo "# image.check.warm: the check said 'not valid'"; exit 3; }
+            out=$(KBOOL_IMAGE_DIR=$D KBOOL_IMAGE_LAZY=off "$BASH" "$W/check.sh" "$ROOT" - $(( N + 1 )) 2>/dev/null) || { echo "# image.check.warm: the check said 'not valid'"; exit 3; }
             mean image.check.warm "${out#* }" "$N"
         fi
     done ;;
 img-miss)
-    for k in - chain; do
-        lab=image.miss.fvdlg; [[ $k == chain ]] && lab=image.miss.chain
+    for k in - chain lazy; do
+        lab=image.miss.fvdlg lz=off kk=$k
+        [[ $k == chain ]] && lab=image.miss.chain
+        [[ $k == lazy ]] && lab=image.miss.fvdlg.lazy lz=on kk=-
         M=$W/miss.$k
         rm -rf -- "$M" "$W/prof.txt"
-        if ! run miss.sh "$M" "" "" "$k" "$W/prof.txt"; then echo "# $lab: the start failed"; exit 3; fi
+        if ! LZ=$lz run miss.sh "$M" "" "" "$kk" "$W/prof.txt"; then echo "# $lab: the start failed"; exit 3; fi
         tot=$US
         what="" prof=""
         if [[ -f $W/prof.txt ]]; then { IFS= read -r what; IFS= read -r prof; } < "$W/prof.txt"; fi
@@ -283,12 +378,24 @@ img-miss)
             for f in "$M"/*.img; do [[ -f $f ]] && what=wrote; done
         fi
         if [[ $what != wrote ]]; then echo "# $lab: ${what}"; fi
+        if [[ $k == lazy ]]; then
+            # (the row only for a v2 image: a kbool without lazy images wrote v1)
+            f=""
+            for x in "$M"/*.img; do [[ -f $x ]] && f=$x; done
+            isv2 "$f" "$lab" || { rm -rf -- "$M" "$W/prof.txt"; continue; }
+        fi
         mean "$lab" "$tot" 1
         # the writer's profile: "before 31, load 792, ..., fresh process 1645
         # (P 180 sim 780 scan 589) (a start 113 ms) (dump 465, compare 77),
         # ..., rename 75; total 3843": LABEL NUMBER pairs, a parenthesised
-        # group's labels after the label before it (fresh-process.P)
+        # group's labels after the label before it (fresh-process.P); v2's
+        # "lazy 27 of 33 classes 566" is the part `lazy` (566) and a note
         prof=${prof#profile }
+        re='(^|[,;] )lazy ([0-9]+) of ([0-9]+) classes ([0-9]+)'
+        if [[ $prof =~ $re ]]; then
+            echo "# $lab: ${BASH_REMATCH[2]} of ${BASH_REMATCH[3]} classes lazy in the image"
+            prof=${prof/"lazy ${BASH_REMATCH[2]} of ${BASH_REMATCH[3]} classes ${BASH_REMATCH[4]}"/"lazy ${BASH_REMATCH[4]}"}
+        fi
         prof=${prof//[,;]/ }
         read -r -a parts <<< "$prof"
         pl="" outer="" inner=0

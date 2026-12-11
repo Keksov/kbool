@@ -1,0 +1,22 @@
+--- a/fv.dlg/fv.dlg.sh
++++ b/fv.dlg/fv.dlg.sh
+@@ -81,8 +81,6 @@
+ # API, flag table and the differences from whiptail / dialog: README.md.
+ 
+ kk.uses kklass_pascal fv.app fv.dialogs || return
+-# lazy image: the app base every dialog and every fv.serve session loads (kklass LAZY_PLAN §7.3)
+-kk.lazy --eager TApplication TDesktop TBackground || return
+ 
+ # ---- constants (dialog's DIALOG_OK / _CANCEL / _ESC; readonly once per process) ----
+ if [[ -z ${FV_DLG_OK+x} || ${FV_DLG_OK@a} != *r* ]]; then
+--- a/fv.serve/fv.serve.sh
++++ b/fv.serve/fv.serve.sh
+@@ -51,8 +51,6 @@
+ # and the verb dispatch (restored after).
+ 
+ kk.uses fv.dlg || return
+-# lazy image: the classes every session loads, hello and quit alone too (kklass LAZY_PLAN §7.3)
+-kk.lazy --eager TServeApp TDesktop TBackground || return
+ 
+ # ---- state ----------------------------------------------------------------------
+ # PROTO      the protocol major (§1.4)

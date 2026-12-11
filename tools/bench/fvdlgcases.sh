@@ -34,6 +34,20 @@
 #                                      last line (the script's own mark)
 #              dlg1.proc.bash          a fresh `bash empty.sh` (the script's
 #                                      mark): the reference the ratios use
+#              dlg1.proc.msgbox.image.lazy (.frame, .loaded)   the msgbox hit
+#                                      through the v2 image (KBOOL_IMAGE_LAZY=on,
+#                                      LAZY_PLAN stage L3: classes evaluated at
+#                                      their first use), interleaved with the
+#                                      rows above; every other row runs with
+#                                      KBOOL_IMAGE_LAZY=off (v1). Its image (a
+#                                      file of its own in the same folder) is
+#                                      warmed like the v1 one, its background
+#                                      writer with __KK_IMG_BGLIMIT=600 and
+#                                      waited for up to 620 s (the v2 writer's
+#                                      simulation loads every lazy class: slow
+#                                      on the Windows runtimes); the row only
+#                                      when that image says v2 on line 1, and a
+#                                      note when it was written again
 #              W: msgbox (Enter), menu (Down Enter), inputbox (xy Enter),
 #              gauge (stdin 30 / 60 from a file, no keys: stdin's end ends
 #              it; its exit row includes that end-of-stdin read — the frame
@@ -76,7 +90,11 @@ N=${3:-5}
     || { echo "fvdlgcases.sh: no kbool.sh, bin/fvdlg or kcl/fv.dlg in '$ROOT'" >&2; exit 2; }
 [[ -f $ROOT/kkore/kimgbg.sh ]] || { echo "fvdlgcases.sh: this kbool has no kk.image --background (kkore/kimgbg.sh)" >&2; exit 2; }
 case $CASE in dlg-proc|dlg-miss|dlg-inproc) ;; *) echo "fvdlgcases.sh: unknown case '$CASE'" >&2; exit 2 ;; esac
-unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN VERBOSE_KKLASS FVDLG_NOTTY
+unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN KBOOL_IMAGE_LAZY VERBOSE_KKLASS FVDLG_NOTTY __KK_IMG_BGLIMIT
+# KBOOL_IMAGE_LAZY and __KK_IMG_BGLIMIT (empty: kimgbg's 120 s) of every
+# fvdlg start: `LZ=on BGL=600 CMD` for the lazy image
+LZ=off BGL=''
+export KBOOL_IMAGE_LAZY=off    # (and every other start of this script: v1)
 
 side=${ROOT//[!A-Za-z0-9]/_}
 (( ${#side} <= 60 )) || side=${side: -60}
@@ -140,7 +158,7 @@ run() {
     LOADED_US='' FRAME_US=''
     if (( TIMES )); then ta=(--fv-times "$tf"); : > "$tf"; fi
     t0=$EPOCHREALTIME
-    KBOOL_IMAGE_DIR=$1 KBOOL_IMAGE=$2 "$BASH" "$ROOT/bin/fvdlg" --fv-headless --fv-size 80x24 --fv-out /dev/null "${ta[@]}" "${ARGS[@]}" \
+    KBOOL_IMAGE_DIR=$1 KBOOL_IMAGE=$2 KBOOL_IMAGE_LAZY=$LZ __KK_IMG_BGLIMIT=$BGL "$BASH" "$ROOT/bin/fvdlg" --fv-headless --fv-size 80x24 --fv-out /dev/null "${ta[@]}" "${ARGS[@]}" \
         <"$IN" >/dev/null 2>&1
     rc=$?
     t1=$EPOCHREALTIME
@@ -189,32 +207,52 @@ bgwait() {
     done
     return 1
 }
-valid() { KBOOL_IMAGE_DIR=$1 "$BASH" "$W/probe.sh" "$ROOT" >"$W/probe.out" 2>/dev/null; }
-# nonce DIR -> NONCE (the image's plain line, field 7 after #P)
+valid() { KBOOL_IMAGE_DIR=$1 KBOOL_IMAGE_LAZY=$LZ "$BASH" "$W/probe.sh" "$ROOT" >"$W/probe.out" 2>/dev/null; }
+# nonce DIR [FORMAT] -> NONCE (the plain line's field 7 after #P) of the
+# image of FORMAT (v1, the default, or v2: line 1 `# kbool image FORMAT …`;
+# a kbool without lazy images writes only v1)
 nonce() {
-    local - f l1 l2 IFS=$'\x1f'
-    local -a a=()
+    local - f l1 l2 IFS=$'\x1f' fm=${2:-v1}
+    local -a a=() fs=("$1"/fv.dlg-*.img)     # (the glob before set -f)
     set -f
     NONCE=""
-    for f in "$1"/fv.dlg-*.img; do [[ -f $f ]] || continue
+    for f in "${fs[@]}"; do [[ -f $f ]] || continue
         { IFS= read -r l1; IFS= read -r l2; } < "$f" || return 1
+        [[ $l1 == "# kbool image $fm "* ]] || continue
         a=($l2)
         NONCE=${a[8]-}
     done
+}
+# dwarm DIR TRIES S -> rc 0 when the image (of $LZ) is valid: up to TRIES
+# first calls, each background writer waited for up to S s
+dwarm() {
+    local i w=""
+    [[ $LZ == on ]] && w=" of the lazy image"
+    for (( i = 0; i < $2; i++ )); do
+        valid "$1" && return 0
+        run "$1" "" msgbox || :
+        bgwait "$1" "$3" || echo "# dlg-proc: a background writer$w still ran after $3 s (stopped)"
+    done
+    valid "$1"
 }
 mean() { printf '%s %d.%d\n' "$1" $(( $2 / $3 )) $(( $2 * 10 / $3 % 10 )); }
 
 case $CASE in
 dlg-proc)
     ok=0
-    for (( i = 0; i < 3; i++ )); do
-        if valid "$D"; then ok=1; break; fi
-        run "$D" "" msgbox || :
-        bgwait "$D" || echo "# dlg-proc: a background writer still ran after 150 s (stopped)"
-    done
-    (( ok )) || valid "$D" && ok=1
+    dwarm "$D" 3 150 && ok=1
     (( ok )) || echo "# dlg1.proc.*.image: no valid image after three first calls"
     nonce "$D"; n0=$NONCE
+    # the lazy image (v2, its own file in the same folder): its writer gets
+    # 600 s (kimgbg's seam) and is waited for up to 620 s, two first calls
+    okl=0 nl0=""
+    if LZ=on BGL=600 dwarm "$D" 2 620; then
+        nonce "$D" v2; nl0=$NONCE
+        if [[ -n $nl0 ]]; then okl=1
+        else echo "# dlg1.proc.msgbox.image.lazy: no row: KBOOL_IMAGE_LAZY=on gave no v2 image -- a kbool without lazy images"; fi
+    else
+        echo "# dlg1.proc.msgbox.image.lazy: no valid v2 image after two first calls"
+    fi
     declare -A S=()
     SL=0 SB=0
     for (( i = 0; i < N; i++ )); do
@@ -225,6 +263,14 @@ dlg-proc)
                 if (( TIMES )); then
                     S[$w.image.frame]=$(( ${S[$w.image.frame]:-0} + FRAME_US ))
                     S[$w.image.loaded]=$(( ${S[$w.image.loaded]:-0} + LOADED_US ))
+                fi
+            fi
+            if [[ $w == msgbox ]] && (( okl )); then
+                LZ=on run "$D" "" "$w" || { echo "# dlg1.proc.$w.image.lazy: fvdlg failed (rc $?)"; exit 3; }
+                S[$w.lazy]=$(( ${S[$w.lazy]:-0} + US ))
+                if (( TIMES )); then
+                    S[$w.lazy.frame]=$(( ${S[$w.lazy.frame]:-0} + FRAME_US ))
+                    S[$w.lazy.loaded]=$(( ${S[$w.lazy.loaded]:-0} + LOADED_US ))
                 fi
             fi
             run "$D" off "$w" || { echo "# dlg1.proc.$w: fvdlg failed (rc $?)"; exit 3; }
@@ -244,11 +290,16 @@ dlg-proc)
             (( TIMES )) && mean "dlg1.proc.$w.image.frame" "${S[$w.image.frame]}" "$N"
             mean "dlg1.proc.$w.image" "${S[$w.image]}" "$N"
         fi
+        if [[ $w == msgbox ]] && (( okl )); then
+            (( TIMES )) && mean "dlg1.proc.$w.image.lazy.frame" "${S[$w.lazy.frame]}" "$N"
+            mean "dlg1.proc.$w.image.lazy" "${S[$w.lazy]}" "$N"
+        fi
         (( TIMES )) && mean "dlg1.proc.$w.frame" "${S[$w.frame]}" "$N"
         mean "dlg1.proc.$w" "${S[$w]}" "$N"
     done
     if (( TIMES )); then
         (( ok )) && mean dlg1.proc.msgbox.image.loaded "${S[msgbox.image.loaded]}" "$N"
+        (( okl )) && mean dlg1.proc.msgbox.image.lazy.loaded "${S[msgbox.lazy.loaded]}" "$N"
         mean dlg1.proc.msgbox.loaded "${S[msgbox.loaded]}" "$N"
     fi
     mean dlg1.proc.load "$SL" "$N"
@@ -256,6 +307,8 @@ dlg-proc)
     echo "# dlg1.proc.gauge: its launch -> exit row includes the end-of-stdin read; the frame row is the one that matters"
     nonce "$D"
     if (( ok )) && [[ $NONCE != "$n0" ]]; then echo "# dlg1.proc.*.image: the image was written again during the timing (not every start was a hit)"; fi
+    nonce "$D" v2
+    if (( okl )) && [[ $NONCE != "$nl0" ]]; then echo "# dlg1.proc.msgbox.image.lazy: the v2 image was written again during the timing (not every start was a hit)"; fi
     bgwait "$D" 30 || echo "# dlg-proc: a background writer ran after the timing (stopped)" ;;
 dlg-miss)
     M=$W/miss

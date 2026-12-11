@@ -44,6 +44,28 @@
 # of every #V name and `declare -f` of every __kk_img_fns name (LC_ALL=C, no
 # hooks) after the whole image, the split parts and the compound parts, in
 # three processes, compared as text; a row whose load differs is not printed.
+#
+# Lazy images (kklass/docs/dev/LAZY_PLAN.md §7.1, stage L3): the v2 image of
+# the same request (KBOOL_IMAGE_LAZY=on, its own file) is sourced whole in the
+# same loader (lazy: `@ whole`), then, at the top level, kk._lazy_need of the
+# classes fvdlg --msgbox makes, in the order it makes them (LZ_MSGBOX; rc 2,
+# an eager class, is skipped; their ancestors load with them: `@ need`). A
+# dump process first (not timed) records which classes those calls loaded
+# (L of them) and the names their lazy texts define (`declare -g` lines,
+# `NAME () ` function heads); the same names are cut from the v1 image (their
+# variable blocks as written: element lines; their function texts) into the
+# part `eager`, sourced alone in the loader (`@ eager`). The cut is checked
+# like the split: declare -p / declare -f of those names after the whole v1
+# image and after the cut, compared as text. Rows (bench.sh prints ms):
+#   image.body.lazy           the v2 source (no hooks, as image.body.whole)
+#   image.body.lazy.msgbox    the v2 source + the msgbox loads, one process
+#   image.body.lazy.perclass  `@ need` / L: one class's lazy load (its
+#                             `declare -g` one-statement text, the eval, the
+#                             loader's bookkeeping)
+#   image.body.eager.perclass `@ eager` / L: the same class's share of the
+#                             eager v1 body
+# bench.sh prints lazy.perclass / eager.perclass: §7.1's question (the
+# shadow-proof `declare -g` form against the element lines it replaced).
 
 # body_fail TEXT -- the split met a form it does not know: a note, rc 1
 body_fail() { echo "# image.body: $1 -- no rows"; return 1; }
@@ -99,6 +121,9 @@ body_flush() {
 # notes into BN; rc 1 (a note printed) on a form the split does not know
 BL=() BN=() FO=() FR=()
 declare -A FC=()
+# body_split's maps for the eager cut: NAME -> "FIRST END" (BL lines) of a
+# variable block (BVB) and of a function text (BFR)
+declare -A BVB=() BFR=()
 body_split() {
     local LC_ALL=C P=$2 i j n s x r fl nm v0 t0 k b a
     local -a h=() vn=() bk=() bs=() be=()
@@ -159,6 +184,21 @@ body_split() {
     done
     be+=("$i")
     (( ${#seen[@]} == ${#vn[@]} )) || { body_fail "${#seen[@]} variable blocks for ${#vn[@]} #V names"; return 1; }
+    # (the maps of the eager cut: every variable block; every function text,
+    # from its `NAME () ` head line to the next head of an image function)
+    BVB=() BFR=()
+    for (( b = 0; b < ${#bk[@]}; b++ )); do BVB[${bk[b]}]="${bs[b]} ${be[b]}"; done
+    local -A fset=()
+    for x in "${BFNS[@]}"; do fset[$x]=1; done
+    nm=""
+    for (( j = pl[head]; j < v0; j++ )); do
+        x=${BL[j]}
+        [[ $x == *' () ' && -n ${fset[${x% () }]-} ]] || continue
+        [[ -z $nm ]] || BFR[$nm]+=" $j"
+        nm=${x% () }
+        BFR[$nm]=$j
+    done
+    [[ -z $nm ]] || BFR[$nm]+=" $v0"
     # the tail: only the forms kimage.sh writes there for an unchained image
     t0=$i
     while (( i < n )); do
@@ -234,6 +274,27 @@ body_split() {
     BN+=("classes part: $cv variables of the ${#BCLS[@]} classes of __kk_img_classes (<Class>_*) + $kv kklass globals; ${#bk[@]} variables in all, ${#BFNS[@]} functions")
     BN+=("folded ${FC[farr]} of ${FC[arr]} arrays into ${FC[runs]} compound assignments: ${FC[fold]} of ${FC[el]} element lines; kept per element: ${FC[key]} non-plain or empty keys (literal form), ${FC[cr]} values with \\r (on every runtime: Git-bash / MSYS2 drop a CR in a compound assignment); ${FC[loop]} loop forms kept; the tail (kkore registration) never folded")
 }
+# body_eager DIR -- the eager cut DIR/eager: the function texts named in
+# DIR/eager.fns, then the variable blocks named in DIR/eager.names, from the
+# v1 image (BL, BVB, BFR of body_split); rc 1 (a note) when one is missing
+body_eager() {
+    local n r j
+    local -a fl=() vl=() out=()
+    mapfile -t fl < "$1/eager.fns"
+    mapfile -t vl < "$1/eager.names"
+    (( ${#fl[@]} + ${#vl[@]} )) || { echo "# image.body: the lazy texts of the loaded classes define no name: no eager rows"; return 1; }
+    for n in "${fl[@]}"; do
+        r=${BFR[$n]-}
+        [[ $r == *' '* ]] || { echo "# image.body: the function $n of a lazy text is not in the v1 image: no eager rows"; return 1; }
+        for (( j = ${r% *}; j < ${r#* }; j++ )); do out+=("${BL[j]}"); done
+    done
+    for n in "${vl[@]}"; do
+        r=${BVB[$n]-}
+        [[ $r == *' '* ]] || { echo "# image.body: the variable $n of a lazy text is not in the v1 image: no eager rows"; return 1; }
+        for (( j = ${r% *}; j < ${r#* }; j++ )); do out+=("${BL[j]}"); done
+    done
+    printf '%s\n' "${out[@]}" > "$1/eager"
+}
 # body_put FILE ARRAY -- the lines into FILE (an empty array: an empty file)
 body_put() {
     local -n __bp_a=$2
@@ -279,18 +340,26 @@ body_cmp() {
     return 1
 }
 
+# the classes fvdlg --msgbox makes, in the order it makes them (LAZY_PLAN
+# §1.2: TDlgApp brings TApplication TProgram TGroup TView, TDialog TWindow)
+LZ_MSGBOX="TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton"
+
 imgbody() {
-    local P=$W/body i k out l okc=1 oks=1 rc
+    local P=$W/body i k out l okc=1 oks=1 rc IMG1 IMG2="" okl=0 oke=0 L=0 p0="" p1="" im
+    local -a lzl=()
     local -A S=()
     if ! warm hit.sh "$D" "" -; then echo "# image.body: no valid image after three starts ($WHY)"; exit 3; fi
+    IMG1=$IMG
     rm -rf -- "$P"; mkdir -p "$P" || exit 2
     body_split "$IMG" "$P" || { rm -rf -- "$P"; exit 3; }
-    # the child: $2 mode (whole / split / comp; dump-* = no timing, no hooks: a dump into $5), $3 the parts, $4 the image
+    # the child: $2 mode (whole / split / comp / lazy / eager; dump-* = no
+    # timing, no hooks: a dump into $5; dump-lazy: files in $3), $3 the parts,
+    # $4 the image
     local child=""
     IFS= read -r -d '' child <<'EOF' || :
 source "$1/kbool.sh" || exit 2
 __kk_imb_load() {
-    local __kk_img_key="" __kk_img_vs="" __kk_img_nonce="" __kk_img_wtime="" __kk_img_end="" __kk_img_stamp="" __kk_img_stime="" __kk_img_i=""
+    local __kk_img_key="" __kk_img_vs="" __kk_img_nonce="" __kk_img_wtime="" __kk_img_end="" __kk_img_stamp="" __kk_img_stime="" __kk_img_i="" __kk_img_lzf=""
     local -a __kk_img_files=() __kk_img_edges=() __kk_img_reqf=() __kk_img_units=() __kk_img_classes=() \
           __kk_img_fns=() __kk_img_ro=() __kk_img_base=() __kk_img_hooks=() __kk_im_pl=() __kk_img_k=() __kk_img_v=()
     local __kk_imb_t0 __kk_imb_t1 __kk_imb_p __kk_imb_f __kk_imb_e
@@ -298,6 +367,7 @@ __kk_imb_load() {
     case $1 in
         *split) __kk_imb_ps=(head funcs scalars arrays classes tail) ;;
         *comp) __kk_imb_ps=(head funcs scalars arrays.compound classes.compound tail) ;;
+        *eager) __kk_imb_ps=(eager) ;;
     esac
     for __kk_imb_p in "${__kk_imb_ps[@]}"; do
         __kk_imb_f=$2/$__kk_imb_p
@@ -307,9 +377,11 @@ __kk_imb_load() {
         __kk_imb_t1=$EPOCHREALTIME
         __kk_imb_out+="@ $__kk_imb_p $(( 10#${__kk_imb_t1//[.,]/} - 10#${__kk_imb_t0//[.,]/} ))"$'\n'
     done
+    # (the eager cut has no header and no end mark)
+    [[ $1 != *eager ]] || return 0
     [[ $__kk_img_end == "$__kk_img_nonce" ]] || return 4
     __kk_imb_fns=("${__kk_img_fns[@]}")
-    [[ $1 != dump-* && $1 != whole ]] || return 0
+    [[ $1 == split || $1 == comp ]] || return 0
     __kk_imb_t0=$EPOCHREALTIME
     for __kk_imb_e in "${__kk_img_hooks[@]}"; do
         [[ ${__kk_imb_e#*"$__KK_SEP"} != : ]] || continue
@@ -320,8 +392,57 @@ __kk_imb_load() {
 }
 __kk_imb_out="" __kk_imb_fns=()
 __kk_imb_load "$2" "$3" "$4" || { printf '@ fail %s\n' "$?"; exit 3; }
+if [[ $2 == lazy || $2 == dump-lazy ]]; then
+    # the msgbox classes, as fvdlg makes them (rc 2: not lazy, an eager class)
+    mapfile -t __kk_imb_need < "$3/lazy.need"
+    __kk_imb_p0=${#_KKLASS_LAZY[@]}
+    (( __kk_imb_p0 )) || { printf '@ fail: no class is lazy after the source\n'; exit 3; }
+    declare -A __kk_imb_tx=()
+    if [[ $2 == dump-lazy ]]; then
+        # (each pending class's text, by its entry's TEXT_VAR: p|l|f US PARENT US OPTS US TEXT_VAR US STUBS)
+        for __kk_imb_c in "${!_KKLASS_LAZY[@]}"; do
+            IFS=$'\037' read -r -a __kk_imb_ea <<< "${_KKLASS_LAZY[$__kk_imb_c]}"
+            __kk_imb_v=${__kk_imb_ea[3]-}
+            [[ -n $__kk_imb_v ]] && __kk_imb_tx[$__kk_imb_c]=${!__kk_imb_v-}
+        done
+    fi
+    __kk_imb_t0=$EPOCHREALTIME
+    for __kk_imb_c in "${__kk_imb_need[@]}"; do
+        kk._lazy_need "$__kk_imb_c"
+        (( $? != 1 )) || { printf '@ fail: kk._lazy_need %s\n' "$__kk_imb_c"; exit 3; }
+    done
+    __kk_imb_t1=$EPOCHREALTIME
+    __kk_imb_out+="@ need $(( 10#${__kk_imb_t1//[.,]/} - 10#${__kk_imb_t0//[.,]/} ))"$'\n'
+    if [[ $2 == dump-lazy ]]; then
+        # the classes loaded, and the names their texts define (`declare -g`
+        # lines; `NAME () ` function heads at the start of a line)
+        : > "$3/lazy.loaded"; : > "$3/eager.names"; : > "$3/eager.fns"
+        for __kk_imb_c in "${!__kk_imb_tx[@]}"; do
+            [[ -n ${_KKLASS_LAZY_DONE[$__kk_imb_c]-} ]] || continue
+            printf '%s\n' "$__kk_imb_c" >> "$3/lazy.loaded"
+            while IFS= read -r __kk_imb_l; do
+                case $__kk_imb_l in
+                    'declare -g'*)
+                        __kk_imb_r=${__kk_imb_l#declare -g}
+                        if [[ $__kk_imb_r == ' '* ]]; then __kk_imb_r=${__kk_imb_r# }; else __kk_imb_r=${__kk_imb_r#* }; fi
+                        printf '%s\n' "${__kk_imb_r%%=*}" >> "$3/eager.names" ;;
+                    [!\ ]*' () ')
+                        [[ ${__kk_imb_l% () } == *' '* ]] || printf '%s\n' "${__kk_imb_l% () }" >> "$3/eager.fns" ;;
+                esac
+            done < <(printf '%s\n' "${__kk_imb_tx[$__kk_imb_c]}")
+        done
+        printf '%s %s\n' "$__kk_imb_p0" "${#_KKLASS_LAZY[@]}" > "$3/lazy.count"
+        exit 0
+    fi
+fi
 if [[ $2 == dump-* ]]; then
     mapfile -t __kk_imb_names < "$3/names"
+    # (the eager cut's check: only the names of the lazy texts, after the cut
+    # and after the whole v1 image)
+    if [[ $2 == dump-eager || $2 == dump-wsub ]]; then
+        mapfile -t __kk_imb_names < "$3/eager.names"
+        mapfile -t __kk_imb_fns < "$3/eager.fns"
+    fi
     LC_ALL=C
     {
         for __kk_imb_n in "${__kk_imb_names[@]}"; do printf '@@ %s\n' "$__kk_imb_n"; declare -p -- "$__kk_imb_n" 2>&1; done
@@ -356,12 +477,51 @@ EOF
     (( oks )) || echo "# image.body: the split rows are not printed (the split load differs)"
     (( okc )) || echo "# image.body: the compound rows are not printed (the compound load differs)"
     rm -f -- "$P"/dump.*
-    # the timing: whole / split / compound interleaved, a fresh process each
+    # the lazy rows: the v2 image of the same request (KBOOL_IMAGE_LAZY=on,
+    # its own file); the msgbox loads recorded once (dump-lazy), the eager
+    # cut of the same classes from the v1 image, checked
+    if LZ=on warm hit.sh "$D" "" -; then
+        isv2 "$IMG" image.body.lazy && { IMG2=$IMG okl=1; }
+    else
+        echo "# image.body.lazy: no valid image after three starts ($WHY)"
+    fi
+    IMG=$IMG1
+    if (( okl )); then
+        printf '%s\n' $LZ_MSGBOX > "$P/lazy.need"
+        out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/body.sh" "$ROOT" dump-lazy "$P" "$IMG2" 2>/dev/null) \
+            || { echo "# image.body.lazy: the v2 load failed (rc $?${out:+, ${out#@ }}): no lazy rows"; okl=0; }
+    fi
+    if (( okl )); then
+        mapfile -t lzl < "$P/lazy.loaded"
+        L=${#lzl[@]}
+        read -r p0 p1 < "$P/lazy.count" || :
+        echo "# image.body.lazy: the v2 image leaves $p0 classes lazy after its source; the msgbox calls ($LZ_MSGBOX) loaded L=$L of them, $p1 stay lazy"
+        if (( L == 0 )); then
+            echo "# image.body.lazy.perclass: the msgbox calls loaded no lazy class: no per-class rows"
+        elif body_eager "$P"; then
+            oke=1
+            for k in wsub eager; do
+                out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/body.sh" "$ROOT" "dump-$k" "$P" "$IMG1" "$P/dump.$k" 2>/dev/null) \
+                    || { echo "# image.body: the $k dump failed (rc $?${out:+, ${out#@ }})"; oke=0; }
+            done
+            if (( oke )); then
+                body_cmp "$P/dump.wsub" "$P/dump.eager" || oke=0
+                echo "# image.body: eager cut of the L classes $CMP"
+            fi
+            (( oke )) || echo "# image.body.eager.perclass: not printed (the eager cut's load differs or failed)"
+            rm -f -- "$P"/dump.*
+        fi
+        (( L )) && echo "# image.body.lazy.perclass = (image.body.lazy.msgbox - image.body.lazy) / L, the eval of the classes' \`declare -g\` texts with the loader; image.body.eager.perclass = the same L classes' v1 variable blocks (element lines) and functions sourced alone / L; L=$L"
+    fi
+    # the timing: whole / split / compound (/ lazy / eager) interleaved, a fresh process each
     for (( i = 0; i < N; i++ )); do
-        for k in whole split comp; do
+        for k in whole split comp lazy eager; do
             [[ $k == split ]] && (( ! oks )) && continue
             [[ $k == comp ]] && (( ! okc )) && continue
-            out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/body.sh" "$ROOT" "$k" "$P" "$IMG" 2>/dev/null) \
+            [[ $k == lazy ]] && (( ! okl )) && continue
+            [[ $k == eager ]] && (( ! oke )) && continue
+            im=$IMG1; [[ $k == lazy ]] && im=$IMG2
+            out=$(KBOOL_IMAGE_DIR=$D "$BASH" "$W/body.sh" "$ROOT" "$k" "$P" "$im" 2>/dev/null) \
                 || { echo "# image.body: a $k start failed (${out##*@ })"; rm -rf -- "$P"; exit 3; }
             while IFS= read -r l; do
                 [[ $l == '@ '* ]] || continue
@@ -384,6 +544,12 @@ EOF
         mean image.body.arrays.compound "${S[comp.arrays.compound]:-0}" "$N"
         mean image.body.classes.compound "${S[comp.classes.compound]:-0}" "$N"
     fi
+    if (( okl )); then
+        mean image.body.lazy "${S[lazy.whole]:-0}" "$N"
+        mean image.body.lazy.msgbox $(( ${S[lazy.whole]:-0} + ${S[lazy.need]:-0} )) "$N"
+        (( L )) && mean image.body.lazy.perclass "${S[lazy.need]:-0}" $(( N * L ))
+    fi
+    (( oke )) && mean image.body.eager.perclass "${S[eager.eager]:-0}" $(( N * L ))
     if (( oks )); then
         echo "# image.body: the six parts sum to $(( l / N / 1000 )).$(( l / N / 100 % 10 )) ms against $(( ${S[whole.whole]:-0} / N / 1000 )).$(( ${S[whole.whole]:-0} / N / 100 % 10 )) ms of the whole (five more sources in it)"
     fi

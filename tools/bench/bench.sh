@@ -31,7 +31,14 @@
 #                     .head / .funcs / .scalars / .arrays / .classes / .tail /
 #                     .hooks and .arrays.compound / .classes.compound (every
 #                     array one compound assignment) -- in-process durations,
-#                     not starts
+#                     not starts; lazy images (LAZY_PLAN stage L3): the
+#                     `.lazy` rows run with KBOOL_IMAGE_LAZY=on (format v2)
+#                     interleaved with their eager rows (every other row runs
+#                     with KBOOL_IMAGE_LAZY=off): image.hit.fvdlg.lazy,
+#                     image.check.lazy, image.miss.fvdlg.lazy (+ its writer
+#                     parts), image.body.lazy / .lazy.msgbox / .lazy.perclass /
+#                     .eager.perclass; derived: each over its eager row, the
+#                     writer's total over kimgbg's 120 s
 #            fvdlg -- bin/fvdlg (fvdlgcases.sh, design §6.2), ms as fv: spawned
 #                     headless, per widget dlg1.proc.W.image (a hit) and
 #                     dlg1.proc.W (KBOOL_IMAGE=off): launch -> exit, and .frame
@@ -43,7 +50,10 @@
 #                     then the derived rows (exit - frame, frame - bash, hit /
 #                     plain, miss / plain, in-process / 80x24.standin.down
 #                     when the fvviews suite ran in the same run); images in
-#                     the image suite's temp folder
+#                     the image suite's temp folder; dlg1.proc.msgbox.image.lazy
+#                     (/.frame /.loaded): the hit through the v2 image
+#                     (KBOOL_IMAGE_LAZY=on), interleaved, and its ratio to the
+#                     eager image row
 #            fvserve -- bin/fvserve (fvservecases.sh, P5 design §9.2), ms as
 #                     fv: a headless server as a coprocess (keys from a pipe
 #                     held open where the row needs the poll): srv.start.hello,
@@ -51,9 +61,12 @@
 #                     srv.key.event, srv.batch.1000 and srv.cmd.nop (per
 #                     command), srv.idle.cpu (the server's CPU per 10 s of
 #                     quiet, shown as ms), srv.python.sync (fvclient.py, where
-#                     a python 3.8+ runs); then the derived rows (key / batch /
+#                     a python 3.8+ runs), srv.start.hello.lazy (the start
+#                     through the v2 image, KBOOL_IMAGE_LAZY=on, interleaved
+#                     with srv.start.hello); then the derived rows (key / batch /
 #                     nop over 80x24.standin.down when the fvviews suite ran
-#                     in the same run); images in the image suite's temp folder
+#                     in the same run; srv.start.hello.lazy / srv.start.hello);
+#                     images in the image suite's temp folder
 #            tpipe -- kcl tpipe's sinks (tpipecases.sh), microseconds PER RECORD
 #                     (one decimal) as the call table: tp.each, tp.count,
 #                     tp.toList (TPipe sinks over N records of one fixed
@@ -237,8 +250,10 @@ sms() { if (( $1 >= 0 )); then ms "$1"; else ms $(( -$1 )); RESULT="-$RESULT"; f
 # (ms) and the hit / the plain load; the first frame minus a bare bash (ms:
 # fv.dlg's own cost) and the image / plain first frame (msgbox); the first
 # call (the background writer started) / the plain load (IMG-D10: about 1,
-# never the writer's seconds); the in-process rows / the fvviews suite's
-# 80x24.standin.down of the same run (only when that row exists)
+# never the writer's seconds); the lazy image's msgbox rows over the eager
+# image's (exit, first frame, loaded; LAZY_PLAN stage L3); the in-process
+# rows / the fvviews suite's 80x24.standin.down of the same run (only when
+# that row exists)
 fvdlg_derived() {
     local k w h l m x s d r
     say ""
@@ -257,6 +272,12 @@ fvdlg_derived() {
         med dlg-proc "$k" dlg1.proc.bash; s=$RESULT
         if (( x && s )); then sms $(( x - s )); say "| dlg1.proc.msgbox.image.frame - dlg1.proc.bash (ms: our own cost over a bare bash) | ${NAMES[k]} | $RESULT |"; fi
         if (( x && l )); then ratio "$l" "$x"; say "| dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame | ${NAMES[k]} | $RESULT |"; fi
+        # the lazy image (KBOOL_IMAGE_LAZY=on, v2) over the eager one (LAZY_PLAN stage L3)
+        for w in "" .frame .loaded; do
+            med dlg-proc "$k" "dlg1.proc.msgbox.image.lazy$w"; h=$RESULT
+            med dlg-proc "$k" "dlg1.proc.msgbox.image$w"; x=$RESULT
+            if (( h && x )); then ratio "$x" "$h"; say "| dlg1.proc.msgbox.image.lazy$w / dlg1.proc.msgbox.image$w | ${NAMES[k]} | $RESULT |"; fi
+        done
         med dlg-miss "$k" fvdlg.miss; m=$RESULT
         med dlg-proc "$k" dlg1.proc.msgbox; l=$RESULT
         if (( m && l )); then ratio "$l" "$m"; say "| fvdlg.miss / dlg1.proc.msgbox | ${NAMES[k]} | $RESULT |"; fi
@@ -274,7 +295,10 @@ fvdlg_derived() {
 # image_derived — the image suite's derived rows (IMAGE_PLAN §11), per side
 # from the medians: hit / load, the chained hit minus tstringlist's own load
 # and its ratio to the unchained hit, and (where measured) the share of the
-# stat fork (the hit in stat mode minus the hit in dates mode)
+# stat fork (the hit in stat mode minus the hit in dates mode); the lazy
+# rows over their eager rows (LAZY_PLAN stage L3: hit, check, body, the
+# msgbox body, a class's lazy load over its eager share, the miss) and the
+# writer's total over kimgbg's 120 s limit for a background writer
 image_derived() {
     local k h l c t d r hd
     say ""
@@ -298,26 +322,46 @@ image_derived() {
             if (( d >= 0 )); then ms "$d"; r=$RESULT; else ms $(( -d )); r="-$RESULT"; fi
             say "| image.hit.fvdlg - image.hit.fvdlg.dates (ms: the stat fork) | ${NAMES[k]} | $r |"
         fi
+        # lazy images (KBOOL_IMAGE_LAZY=on, v2) over their eager (v1) rows, LAZY_PLAN stage L3
+        for l in image.hit.fvdlg.lazy:image.hit.fvdlg:img-hit image.check.lazy:image.check:img-check \
+                 image.body.lazy:image.body.whole:img-body image.body.lazy.msgbox:image.body.whole:img-body \
+                 image.body.lazy.perclass:image.body.eager.perclass:img-body image.miss.fvdlg.lazy:image.miss.fvdlg:img-miss; do
+            c=${l##*:} r=${l%:*}
+            med "$c" "$k" "${r%%:*}"; h=$RESULT
+            med "$c" "$k" "${r#*:}"; d=$RESULT
+            if (( h && d )); then ratio "$d" "$h"; say "| ${r%%:*} / ${r#*:} | ${NAMES[k]} | $RESULT |"; fi
+        done
+        # the writer's total against kimgbg's hard limit for a background writer (120 s)
+        for l in image.miss.fvdlg.total image.miss.fvdlg.lazy.total; do
+            med img-miss "$k" "$l"; h=$RESULT
+            if (( h )); then ratio 1200000000 "$h"; say "| $l / 120 s (kimgbg's background writer limit) | ${NAMES[k]} | $RESULT |"; fi
+        done
     done
 }
 # fvserve_derived — the fvserve suite's ratio rows (P5 design §9.2: the work
 # rows against the stand-in, as P3 / P4), per side from the medians: srv.key.event,
 # srv.batch.1000 and srv.cmd.nop (per command) / the fvviews suite's
-# 80x24.standin.down of the same run (only when that row exists)
+# 80x24.standin.down of the same run (only when that row exists); the lazy
+# image's start over the eager image's, srv.start.hello.lazy /
+# srv.start.hello (LAZY_PLAN stage L3)
 fvserve_derived() {
-    local k s r l
-    med views-list-80 0 80x24.standin.down
-    (( RESULT )) || return 0
-    say ""
-    say "| derived (medians) | side | value |"
-    say "|---|---|---|"
+    local k s r l hd=0
     for (( k = 0; k < ${#NAMES[@]}; k++ )); do
         med views-list-80 "$k" 80x24.standin.down; s=$RESULT
-        (( s )) || continue
-        for l in srv.key.event:srv-active srv.batch.1000:srv-active srv.cmd.nop:srv-active; do
-            med "${l#*:}" "$k" "${l%%:*}"; r=$RESULT
-            if (( r )); then ratio "$s" "$r"; say "| ${l%%:*} / 80x24.standin.down | ${NAMES[k]} | $RESULT |"; fi
-        done
+        if (( s )); then
+            for l in srv.key.event:srv-active srv.batch.1000:srv-active srv.cmd.nop:srv-active; do
+                med "${l#*:}" "$k" "${l%%:*}"; r=$RESULT
+                (( r )) || continue
+                (( hd++ )) || { say ""; say "| derived (medians) | side | value |"; say "|---|---|---|"; }
+                ratio "$s" "$r"; say "| ${l%%:*} / 80x24.standin.down | ${NAMES[k]} | $RESULT |"
+            done
+        fi
+        med srv-start "$k" srv.start.hello.lazy; r=$RESULT
+        med srv-start "$k" srv.start.hello; s=$RESULT
+        if (( r && s )); then
+            (( hd++ )) || { say ""; say "| derived (medians) | side | value |"; say "|---|---|---|"; }
+            ratio "$s" "$r"; say "| srv.start.hello.lazy / srv.start.hello | ${NAMES[k]} | $RESULT |"
+        fi
     done
 }
 

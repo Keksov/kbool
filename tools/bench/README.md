@@ -57,7 +57,18 @@ bash tools/bench/prepare.sh /tmp/sides both=v0.1.1,kcl@main                   # 
 
 Each side's `.bench_rev` names its kklass (line 1), its kcl (line 2,
 `kcl <sha> <subject>`) and its kkore (line 3, `kkore <sha> <subject>`); the
-report's header shows them.
+report's header shows them (a patched pin ends in ` +PATCH`).
+
+### Variants (`variants/`)
+
+| file | applies to | what |
+|---|---|---|
+| `lazy_nohints.patch` | kcl | removes the two `kk.lazy --eager` lines (fv.dlg.sh, fv.serve.sh) and their comments: every class of the fv.dlg / fv.serve images lazy (LAZY_PLAN §7.3, hint set N) |
+| `lazy_fullhints.patch` | kcl | fv.dlg.sh's line names the classes every fvdlg dialog makes, `kk.lazy --eager TDlgApp TDesktop TBackground TDialog TFrame TWindow` (§7.3, hint set B; the ancestors follow). The directive holds for every image that loads fv.dlg, so fv.serve's image makes them eager too: `srv.start.hello.lazy` shows that cost |
+
+```bash
+bash tools/bench/prepare.sh /tmp/sides nohints=kcl@pointer+lazy_nohints.patch cur=pointer full=kcl@pointer+lazy_fullhints.patch
+```
 
 ## The fv suite
 
@@ -241,10 +252,35 @@ nonce shows that no start wrote it again.
 | `image.body.hooks` | the settings hooks after the parts (`kk._image_hook` per entry) |
 | `image.body.arrays.compound`, `image.body.classes.compound` | another process: those two parts with every array folded into `X=([k]=v …)` (non-plain or empty keys and values with `\r` stay per element, on every runtime; the tail never) — what a compound image format would give; notes check that the split and the compound loads equal the whole load (`declare -p` of the `#V` names, `declare -f` of the functions) |
 | `image.alt.first`, `image.alt.start` | two scripts in two folders alternate over 10 starts (the second folder holds a copy of `fv.dlg.sh`, so its request is another image): the mean of starts 1–2 (the two misses) and of starts 3–10 (hits); a note counts the images written in starts 3–10 (must be 0) |
+| `image.hit.fvdlg.lazy` | `image.hit.fvdlg` through the **lazy image** (`KBOOL_IMAGE_LAZY=on`, format v2: the start creates only the eager classes, the others ride as texts evaluated at their first use), interleaved with the eager hit |
+| `image.check.lazy` | `image.check` of the v2 image (its clash check also covers the stub names); the check rows are interleaved |
+| `image.miss.fvdlg.lazy` | `image.miss.fvdlg` with `KBOOL_IMAGE_LAZY=on`: the v2 writer, whose simulated start loads every lazy class; `.PART` as above plus `.lazy` (choosing the lazy classes and making their texts; a note says how many of how many classes are lazy) |
+| `image.body.lazy` | the v2 image sourced whole in the same loader as `image.body.whole` (no hooks) |
+| `image.body.lazy.msgbox` | the same plus `kk._lazy_need` of the classes `fvdlg --msgbox` makes, in the order it makes them (`TDlgApp TDesktop TBackground TDialog TFrame TStaticText TButton`; an eager one is skipped, ancestors load with their class), one process |
+| `image.body.lazy.perclass` | `(lazy.msgbox − lazy) / L`, L = the lazy classes those calls loaded (a note names them): one class's lazy load — the eval of its `declare -g` one-statement text plus the loader |
+| `image.body.eager.perclass` | the same L classes cut from the v1 image (the variable blocks as the writer wrote them, element lines, and the function texts — exactly the names their lazy texts define), sourced alone in another process, / L: their share of the eager body. The cut is checked like the split (`declare -p` / `declare -f` of those names after the cut and after the whole v1 image) |
+
+Lazy images (`kklass/docs/dev/LAZY_PLAN.md` stage L3): every row of the image,
+fvdlg and fvserve suites runs with `KBOOL_IMAGE_LAZY=off` (format v1: the rows
+keep their meaning when kkore's default turns on), the `.lazy` rows with `on`.
+The v2 image has its own key, so both images sit in the same folder and the
+lazy row is measured in the same loop as its eager row. A lazy row is printed
+only when its image says `# kbool image v2` on line 1 (a kbool without lazy
+images writes v1 for both: a note instead); a lazy hit also checks once that a
+start through it is a hit that leaves classes lazy (a note: how many), and its
+nonce after the timing (written again: a note).
 
 Derived rows (from the medians, per side): `image.hit.fvdlg / image.load.fvdlg`,
 `image.hit.chain - image.load.tstringlist` and its ratio to `image.hit.fvdlg`,
-and `image.hit.fvdlg - image.hit.fvdlg.dates` (the `stat` fork) where measured.
+and `image.hit.fvdlg - image.hit.fvdlg.dates` (the `stat` fork) where measured;
+each lazy row over its eager row (`image.hit.fvdlg.lazy / image.hit.fvdlg`,
+`image.check.lazy / image.check`, `image.body.lazy / image.body.whole`,
+`image.body.lazy.msgbox / image.body.whole`, `image.body.lazy.perclass /
+image.body.eager.perclass` — LAZY_PLAN §7.1's question, the shadow-proof
+`declare -g` form against the element lines — and `image.miss.fvdlg.lazy /
+image.miss.fvdlg`); `image.miss.fvdlg.total / 120 s` and
+`image.miss.fvdlg.lazy.total / 120 s`: the writer against kimgbg's hard limit
+for a background writer (the foreground writer here does the same work).
 Notes: `image.forks.MODE` — the forks of one hit per check mode (`dates`,
 `stat`, `hash`), counted from an xtrace whose `PS4` holds `$BASHPID` (a traced
 line with another pid is a fork; a main-shell command word that is a file on
@@ -255,6 +291,7 @@ bash tools/bench/bench.sh --rounds 3 cur=. -- image
 bash tools/bench/prepare.sh /tmp/sides i3=kkore@849161d cur=pointer   # kkore refs
 bash tools/bench/bench.sh --rounds 5 i3=/tmp/sides/i3 cur=/tmp/sides/cur -- image
 bash tools/bench/imgcases.sh . img-check 2                            # one case
+bash tools/bench/bench.sh --rounds 3 nohints=/tmp/sides/nohints cur=/tmp/sides/cur full=/tmp/sides/full -- image fvdlg fvserve
 ```
 
 A kbool without `kk.image` (no `kkore/kimghit.sh`) stops each case with rc 2.
@@ -287,6 +324,7 @@ from one CI run of this suite. Three cases:
 | `dlg1.proc.W.image` | launch → the launcher's mark after the command returned (bash's exit included): launch → **exit** |
 | `dlg1.proc.W.frame`, `dlg1.proc.W` | the same with `KBOOL_IMAGE=off` (the plain load) |
 | `dlg1.proc.msgbox.image.loaded`, `dlg1.proc.msgbox.loaded` | launch → `loaded` (bash's start and the load or the image) |
+| `dlg1.proc.msgbox.image.lazy` (`.frame`, `.loaded`) | the msgbox hit through the lazy image (`KBOOL_IMAGE_LAZY=on`, v2; every other row runs with `off`), interleaved; its image is warmed by a first call whose background writer gets `__KK_IMG_BGLIMIT=600` and is waited for up to 620 s (the v2 writer is slower: its simulation loads every lazy class); the row only for a v2 image, a note when it was written again |
 | `dlg1.proc.load` | a fresh bash that sources `kbool.sh` and runs `kk.uses fv.dlg`: launch → its last line |
 | `dlg1.proc.bash` | a fresh `bash empty.sh`: launch → its last line (the reference the ratios use) |
 | `fvdlg.miss` | the first call (an empty image folder): the plain load, the background writer started (one spawn per measurement) — IMG-D10: about the plain load, not the writer's seconds |
@@ -307,7 +345,8 @@ Derived rows (from the medians, per side): per widget `dlg1.proc.W.image /
 dlg1.proc.W` and `dlg1.proc.W.image - dlg1.proc.W.image.frame` (ms, first frame
 → exit); `dlg1.proc.msgbox.image.frame - dlg1.proc.bash` (ms: fv.dlg's own cost
 over a bare bash); `dlg1.proc.msgbox.image.frame / dlg1.proc.msgbox.frame`;
-`fvdlg.miss / dlg1.proc.msgbox`; and, only when the `fvviews` suite ran in the
+`fvdlg.miss / dlg1.proc.msgbox`; `dlg1.proc.msgbox.image.lazy / dlg1.proc.msgbox.image`
+(and the same for `.frame`, `.loaded`); and, only when the `fvviews` suite ran in the
 same run with `views-list-80` (its `80x24.standin.down` row, the stand-in),
 `dlg1.80x24.W.inproc / 80x24.standin.down` and the same for `.session`
 (§6.2: ≤ 14× / 17× and ≤ 9× / 12×). Targets (§6.2, CI Linux): the first frame
@@ -340,6 +379,7 @@ its case with a note, it is never waited on for ever. Four cases:
 | row | case | what is timed (the mean of the measurement's samples) |
 |---|---|---|
 | `srv.start.hello` | `srv-start` | launch → the hello line read (no keys); then `quit`, untimed. (N + 3) / 4 starts |
+| `srv.start.hello.lazy` | `srv-start` | the same through the lazy image (`KBOOL_IMAGE_LAZY=on`, v2; every other start runs with `off`), interleaved; warmed with `__KK_IMG_BGLIMIT=600`, its writer waited for up to 620 s; the row only for a v2 image; a note when either image was written again during the timing |
 | `srv.cmd.frame.active` | `srv-active` | keys open, the server active: `set` of the text + `sync` in one write → the `sync` reply (the frame is drawn before it); a random 0–89 ms pause before each (the poll's phase). N round trips |
 | `srv.key.event` | `srv-active` | F5 (`ESC [ 15 ~`, no view takes it) into the key FIFO → its `key` line (the `cat`'s hop included). N keys |
 | `srv.batch.1000` | `srv-active` | 1000 `set` lines + `sync` in one write → the `sync` reply, per command |
@@ -349,9 +389,10 @@ its case with a note, it is never waited on for ever. Four cases:
 | `srv.python.sync` | `srv-python` | `examples/fvclient.py` (python3, else python, 3.8+; native Windows python gets Windows paths): `sync` → its reply, 10 × N round trips after 20 untimed; no keys, `KBOOL_IMAGE=off` (the start is not timed). No python 3.8+: a note, no row |
 
 N (default 20) = round trips per latency row. Derived rows (from the medians,
-per side), only when the `fvviews` suite ran in the same run with
-`views-list-80`: `srv.key.event`, `srv.batch.1000` and `srv.cmd.nop` /
-`80x24.standin.down` (§9.2: the key ≤ 2×, the batch ≤ 0.6×; nop logged). The
+per side): `srv.start.hello.lazy / srv.start.hello`; only when the `fvviews`
+suite ran in the same run with `views-list-80`: `srv.key.event`,
+`srv.batch.1000` and `srv.cmd.nop` / `80x24.standin.down` (§9.2: the key ≤ 2×,
+the batch ≤ 0.6×; nop logged). The
 latency rows are wall time dominated by the poll and the runner's timer, so
 they get absolute targets. One round takes about 30 s on a Linux runner
 (`srv-quiet` ~22 s of it), so ROUNDS=5 adds ~2.5 min to a row.

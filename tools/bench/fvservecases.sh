@@ -22,6 +22,14 @@
 #   srv-start   srv.start.hello       launch -> the hello line read, no keys
 #                                     (the image warmed first); then quit, bye,
 #                                     reaped (untimed). (N + 3) / 4 starts
+#               srv.start.hello.lazy  the same through the v2 image
+#                                     (KBOOL_IMAGE_LAZY=on, LAZY_PLAN stage
+#                                     L3), interleaved; its image (a file of
+#                                     its own) warmed with __KK_IMG_BGLIMIT=600,
+#                                     its writer waited for up to 620 s; the
+#                                     row only when that image says v2 on line
+#                                     1; a note when either image was written
+#                                     again during the timing
 #   srv-active  srv.cmd.frame.active  KEYS, the server active: a `set` of the
 #                                     text + `sync` written in one go -> the
 #                                     sync's reply (the frame drawn first); a
@@ -60,8 +68,12 @@ N=${3:-20}
     || { echo "fvservecases.sh: no kbool.sh, bin/fvserve or kcl/fv.serve in '$ROOT'" >&2; exit 2; }
 case $CASE in srv-start|srv-active|srv-quiet|srv-python) ;; *) echo "fvservecases.sh: unknown case '$CASE'" >&2; exit 2 ;; esac
 ROOT=$(cd "$ROOT" && pwd) || exit 2     # (the python client runs in another folder)
-unset -v KBOOL_IMAGE KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN VERBOSE_KKLASS FV_APP_HEADLESS FVSERVE_FORCE
+unset -v KBOOL_IMAGE KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN KBOOL_IMAGE_LAZY VERBOSE_KKLASS FV_APP_HEADLESS FVSERVE_FORCE __KK_IMG_BGLIMIT
 LIMIT=${FVSERVE_BENCH_LIMIT:-150}
+# KBOOL_IMAGE_LAZY and __KK_IMG_BGLIMIT (empty: kimgbg's 120 s) of every
+# server start: off (v1), `LZ=on BGL=600 CMD` for the lazy image
+LZ=off BGL=''
+export KBOOL_IMAGE_LAZY=off    # (and every other start of this script: v1)
 
 side=${ROOT//[!A-Za-z0-9]/_}
 (( ${#side} <= 60 )) || side=${side: -60}
@@ -128,9 +140,9 @@ start() {
     if (( keys )); then
         rm -f -- "$KF"
         mkfifo "$KF" || fail "mkfifo failed"
-        coproc SRV { exec {WD}>&-; exec "$BASH" "$ROOT/bin/fvserve" --fv-headless --fv-keys '&5' "$@" 5< <(exec cat "$KF") 2>>"$ERR"; }
+        coproc SRV { exec {WD}>&-; export KBOOL_IMAGE_LAZY=$LZ __KK_IMG_BGLIMIT=$BGL; exec "$BASH" "$ROOT/bin/fvserve" --fv-headless --fv-keys '&5' "$@" 5< <(exec cat "$KF") 2>>"$ERR"; }
     else
-        coproc SRV { exec {WD}>&-; exec "$BASH" "$ROOT/bin/fvserve" --fv-headless "$@" 2>>"$ERR"; }
+        coproc SRV { exec {WD}>&-; export KBOOL_IMAGE_LAZY=$LZ __KK_IMG_BGLIMIT=$BGL; exec "$BASH" "$ROOT/bin/fvserve" --fv-headless "$@" 2>>"$ERR"; }
     fi
     SPID=$SRV_PID
     exec {SI}>&"${SRV[1]}" {SO}<&"${SRV[0]}"
@@ -226,19 +238,54 @@ cpu() {
 
 # the image: warmed (a first start writes it in the background), checked
 printf '%s\n' 'source "$1/kbool.sh" || exit 2' 'kk.image --path fv.serve' > "$W/probe.sh"
-valid() { "$BASH" "$W/probe.sh" "$ROOT" >/dev/null 2>&1; }
-if [[ $CASE != srv-python ]]; then
-    for (( i = 0; i < 3; i++ )); do
-        valid && break
-        start 0; readto 'hello*' || gone hello; stop
-        bgwait || fail "a background image writer still ran after 150 s (stopped)"
+valid() { KBOOL_IMAGE_LAZY=$LZ "$BASH" "$W/probe.sh" "$ROOT" >/dev/null 2>&1; }
+# nonce [FORMAT] -> NONCE (the plain line's field 7 after #P) of the fv.serve
+# image of FORMAT (v1, the default, or v2: line 1 `# kbool image FORMAT …`)
+nonce() {
+    local - f l1 l2 IFS=$'\x1f' fm=${1:-v1}
+    local -a a=() fs=("$D"/fv.serve-*.img)     # (the glob before set -f)
+    set -f
+    NONCE=""
+    for f in "${fs[@]}"; do [[ -f $f ]] || continue
+        { IFS= read -r l1; IFS= read -r l2; } < "$f" || return 1
+        [[ $l1 == "# kbool image $fm "* ]] || continue
+        a=($l2)
+        NONCE=${a[8]-}
     done
-    valid || echo "# $CASE: no valid fv.serve image after three starts (the plain load)"
+}
+# swarm TRIES S -> rc 0 when the image (of $LZ) is valid: up to TRIES starts,
+# each background writer waited for up to S s
+swarm() {
+    local i
+    for (( i = 0; i < $1; i++ )); do
+        valid && return 0
+        start 0; readto 'hello*' || gone hello; stop
+        if ! bgwait "$2"; then
+            [[ $LZ == on ]] || fail "a background image writer still ran after $2 s (stopped)"
+            echo "# $CASE: the lazy image's background writer still ran after $2 s (stopped)"
+            return 1
+        fi
+    done
+    valid
+}
+if [[ $CASE != srv-python ]]; then
+    swarm 3 150 || echo "# $CASE: no valid fv.serve image after three starts (the plain load)"
 fi
 
 case $CASE in
 srv-start)
-    S=$(( (N + 3) / 4 )) sum=0
+    # the lazy image (v2, its own file in the same folder): its writer gets
+    # 600 s (kimgbg's seam) and is waited for up to 620 s, two starts
+    okl=0 nl0=""
+    if LZ=on BGL=600 swarm 2 620; then
+        nonce v2; nl0=$NONCE
+        if [[ -n $nl0 ]]; then okl=1
+        else echo "# srv.start.hello.lazy: no row: KBOOL_IMAGE_LAZY=on gave no v2 image -- a kbool without lazy images"; fi
+    else
+        echo "# srv.start.hello.lazy: no valid v2 fv.serve image after two starts"
+    fi
+    nonce; n0=$NONCE
+    S=$(( (N + 3) / 4 )) sum=0 suml=0
     for (( i = 0; i < S; i++ )); do
         now; t0=$REPLY
         start 0
@@ -246,8 +293,20 @@ srv-start)
         now; sum=$(( sum + REPLY - t0 ))
         stop
         (( SRC == 0 )) || fail "status $SRC after quit"
+        (( okl )) || continue
+        now; t0=$REPLY
+        LZ=on start 0
+        readto 'hello*' || gone hello
+        now; suml=$(( suml + REPLY - t0 ))
+        stop
+        (( SRC == 0 )) || fail "status $SRC after quit (the lazy image)"
     done
-    mean srv.start.hello "$sum" "$S" ;;
+    mean srv.start.hello "$sum" "$S"
+    (( okl )) && mean srv.start.hello.lazy "$suml" "$S"
+    nonce
+    [[ -z $n0 || $NONCE == "$n0" ]] || echo "# srv.start.hello: the image was written again during the timing (not every start was a hit)"
+    nonce v2
+    (( ! okl )) || [[ $NONCE == "$nl0" ]] || echo "# srv.start.hello.lazy: the v2 image was written again during the timing (not every start was a hit)" ;;
 srv-active)
     start 1
     readto 'hello*' || gone hello
