@@ -14,7 +14,9 @@
 #   scalars  every variable block that is no array: `declare -g NAME=…` (the
 #            plain batch and the flagged ones), namerefs, declared-only names
 #   arrays   every array that is no class table: its `declare -ga/-gA` line,
-#            its `NAME[k]=v` lines and its non-plain-key loop form (two lines)
+#            its `NAME=(…)` / `NAME+=(…)` lines (the writer's compound form
+#            since kkore L4a), its `NAME[k]=v` lines and its non-plain-key
+#            loop form (two lines)
 #   classes  the class tables (`<Class>_…` for a class of __kk_img_classes,
 #            arrays and scalars) and kklass's own globals: the final block
 #            (_KKLASS_*, __KKLASS_*) and the kklass units' variables before it
@@ -34,7 +36,10 @@
 # inside a compound assignment; Cygwin keeps it, but the rows mean the same
 # everywhere). A value with `]` or `@` folds (a %q word: the equality check
 # guards it). The tail is never folded: its
-# element lines assign into tables that exist before the image.
+# element lines assign into tables that exist before the image. Since kkore
+# L4a the writer folds them itself (kimage.sh kk._img__vals): the compound
+# parts then differ from the split ones only by what the writer keeps per
+# element, and the rows still print.
 #
 # A child process (body.sh) sources ROOT/kbool.sh, then in ONE function with
 # the header names and the loop temporaries local (as kk._image_hit) sources
@@ -52,8 +57,9 @@
 # order it makes them (LZ_MSGBOX; the dump process writes that list, so an
 # eager class is never timed; their ancestors load with them: `@ need`). A
 # dump process first (not timed) records which classes those calls loaded
-# (L of them) and the names their lazy texts define (`declare -g` lines,
-# `NAME () ` function heads); the same names are cut from the v1 image (their
+# (L of them) and the names their lazy texts define (`declare -g` lines —
+# several names per statement since kkore L4a, the "ga" form: read through
+# bash's own parse —, `NAME () ` function heads); the same names are cut from the v1 image (their
 # variable blocks as written: element lines; their function texts) into the
 # part `eager`, sourced alone in the loader (`@ eager`). The cut is checked
 # like the split: declare -p / declare -f of those names after the whole v1
@@ -61,12 +67,13 @@
 #   image.body.lazy           the v2 source (no hooks, as image.body.whole)
 #   image.body.lazy.msgbox    the v2 source + the msgbox loads, one process
 #   image.body.lazy.perclass  `@ need` / L: one class's lazy load (its
-#                             `declare -g` one-statement text, the eval, the
-#                             loader's bookkeeping)
+#                             `declare -g` text — one statement per attribute
+#                             set since kkore L4a —, the eval, the loader's
+#                             bookkeeping)
 #   image.body.eager.perclass `@ eager` / L: the same class's share of the
-#                             eager v1 body
+#                             eager v1 body (its compound form since L4a)
 # bench.sh prints lazy.perclass / eager.perclass: §7.1's question (the
-# shadow-proof `declare -g` form against the element lines it replaced).
+# shadow-proof `declare -g` form against the eager form it replaced).
 
 # body_fail TEXT -- the split met a form it does not know: a note, rc 1
 body_fail() { echo "# image.body: $1 -- no rows"; return 1; }
@@ -88,6 +95,12 @@ body_fold() {
     FO+=("${BL[$2]}"); FR+=("${BL[$2]}")
     for (( j = $2 + 1; j < $3; j++ )); do
         x=${BL[j]}; FR+=("$x")
+        if [[ $x == "$nm=("* || $x == "$nm+=("* ]]; then
+            # (the writer folded it already: kkore L4a, B)
+            body_flush
+            FO+=("$x"); any=1; FC[cimg]=$(( FC[cimg] + 1 ))
+            continue
+        fi
         if [[ $x == '__kk_img_k=('* ]]; then
             body_flush
             FO+=("$x" "${BL[j+1]}"); FR+=("${BL[j+1]}")
@@ -130,7 +143,7 @@ body_split() {
     local -a h=() vn=() bk=() bs=() be=()
     local -A vset=() seen=() cls=() pl=() pb=()
     local PLAIN="A-Za-z0-9_./:,+=-"     # kkore/kimage.sh __KK_IMG_PLAIN
-    BL=() BN=() FO=() FC=([el]=0 [fold]=0 [key]=0 [cr]=0 [loop]=0 [runs]=0 [arr]=0 [farr]=0)
+    BL=() BN=() FO=() FC=([el]=0 [fold]=0 [key]=0 [cr]=0 [loop]=0 [runs]=0 [arr]=0 [farr]=0 [cimg]=0)
     mapfile -t BL < "$1"
     n=${#BL[@]}
     # head: line 1 `# kbool image v1 N P V`, N bytes of header lines, the #V line (V bytes), the undo lists
@@ -179,7 +192,7 @@ body_split() {
             [[ $fl == *n* ]] && a=0
             i=$(( i + 1 )); continue
         fi
-        if (( a )) && [[ $x == "$nm["* ]]; then i=$(( i + 1 )); continue; fi
+        if (( a )) && [[ $x == "$nm["* || $x == "$nm=("* || $x == "$nm+=("* ]]; then i=$(( i + 1 )); continue; fi
         if (( a )) && [[ $x == '__kk_img_k=('* && ${BL[i+1]-} == 'for __kk_img_i in '*"; do $nm["* ]]; then i=$(( i + 2 )); continue; fi
         break
     done
@@ -273,7 +286,7 @@ body_split() {
     BN+=("parts${x#,}; total $s bytes (= the image), $n lines")
     BN+=("compound parts: arrays.compound ${pl[arrays.compound]} lines ${pb[arrays.compound]} bytes, classes.compound ${pl[classes.compound]} lines ${pb[classes.compound]} bytes")
     BN+=("classes part: $cv variables of the ${#BCLS[@]} classes of __kk_img_classes (<Class>_*) + $kv kklass globals; ${#bk[@]} variables in all, ${#BFNS[@]} functions")
-    BN+=("folded ${FC[farr]} of ${FC[arr]} arrays into ${FC[runs]} compound assignments: ${FC[fold]} of ${FC[el]} element lines; kept per element: ${FC[key]} non-plain or empty keys (literal form), ${FC[cr]} values with \\r (on every runtime: Git-bash / MSYS2 drop a CR in a compound assignment); ${FC[loop]} loop forms kept; the tail (kkore registration) never folded")
+    BN+=("folded ${FC[farr]} of ${FC[arr]} arrays into ${FC[runs]} compound assignments: ${FC[fold]} of ${FC[el]} element lines; kept per element: ${FC[key]} non-plain or empty keys (literal form), ${FC[cr]} values with \\r (on every runtime: Git-bash / MSYS2 drop a CR in a compound assignment); ${FC[loop]} loop forms kept; ${FC[cimg]} compound assignments the image holds already (kkore L4a) kept; the tail (kkore registration) never folded")
 }
 # body_eager DIR -- the eager cut DIR/eager: the function texts named in
 # DIR/eager.fns, then the variable blocks named in DIR/eager.names, from the
@@ -427,15 +440,38 @@ if [[ $2 == lazy || $2 == dump-lazy ]]; then
         # the classes loaded, and the names their texts define (`declare -g`
         # lines; `NAME () ` function heads at the start of a line)
         : > "$3/lazy.loaded"; : > "$3/eager.names"; : > "$3/eager.fns"
+        # __kk_imb_nf STATEMENT — the names a `local …` STATEMENT declares,
+        # one per line: it runs here, `local -p` lists its locals; a name is
+        # taken from a line that starts `declare -FLAGS NAME` only when
+        # `local -p NAME` finds it (a value's continuation line that looks
+        # like a declaration names no local of this function, or one listed
+        # already)
+        __kk_imb_nf() {
+            eval "$1"
+            local __kk_imb_np __kk_imb_nq
+            local -A __kk_imb_ns=()
+            __kk_imb_np=$(local -p)
+            while IFS= read -r __kk_imb_nq; do
+                [[ $__kk_imb_nq == 'declare -'* ]] || continue
+                __kk_imb_nq=${__kk_imb_nq#declare -* }; __kk_imb_nq=${__kk_imb_nq%%=*}
+                [[ $__kk_imb_nq == __kk_imb_n[pqs] || -n ${__kk_imb_ns[$__kk_imb_nq]+x} ]] && continue
+                local -p -- "$__kk_imb_nq" &>/dev/null || continue
+                __kk_imb_ns[$__kk_imb_nq]=1
+                printf '%s\n' "$__kk_imb_nq"
+            done < <(printf '%s\n' "$__kk_imb_np")
+        }
         for __kk_imb_c in "${!__kk_imb_tx[@]}"; do
             [[ -n ${_KKLASS_LAZY_DONE[$__kk_imb_c]-} ]] || continue
             printf '%s\n' "$__kk_imb_c" >> "$3/lazy.loaded"
             while IFS= read -r __kk_imb_l; do
                 case $__kk_imb_l in
                     'declare -g'*)
+                        # (one statement may declare several names — the
+                        # "ga" form, kkore L4a: the statement made `local`,
+                        # its names from __kk_imb_nf)
                         __kk_imb_r=${__kk_imb_l#declare -g}
-                        if [[ $__kk_imb_r == ' '* ]]; then __kk_imb_r=${__kk_imb_r# }; else __kk_imb_r=${__kk_imb_r#* }; fi
-                        printf '%s\n' "${__kk_imb_r%%=*}" >> "$3/eager.names" ;;
+                        if [[ $__kk_imb_r == ' '* ]]; then __kk_imb_r="local$__kk_imb_r"; else __kk_imb_r="local -$__kk_imb_r"; fi
+                        __kk_imb_nf "$__kk_imb_r" >> "$3/eager.names" ;;
                     [!\ ]*' () ')
                         [[ ${__kk_imb_l% () } == *' '* ]] || printf '%s\n' "${__kk_imb_l% () }" >> "$3/eager.fns" ;;
                 esac
@@ -521,7 +557,7 @@ EOF
             (( oke )) || echo "# image.body.eager.perclass: not printed (the eager cut's load differs or failed)"
             rm -f -- "$P"/dump.*
         fi
-        (( L )) && echo "# image.body.lazy.perclass = (image.body.lazy.msgbox - image.body.lazy) / L, the eval of the classes' \`declare -g\` texts with the loader; image.body.eager.perclass = the same L classes' v1 variable blocks (element lines) and functions sourced alone / L; L=$L"
+        (( L )) && echo "# image.body.lazy.perclass = (image.body.lazy.msgbox - image.body.lazy) / L, the eval of the classes' \`declare -g\` texts with the loader; image.body.eager.perclass = the same L classes' v1 variable blocks (as written: compound since kkore L4a) and functions sourced alone / L; L=$L"
     fi
     # the timing: whole / split / compound (/ lazy / eager) interleaved, a fresh process each
     for (( i = 0; i < N; i++ )); do

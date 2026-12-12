@@ -17,6 +17,15 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### Cheaper lazy loads, smaller images (2026-12-12)
+
+A lazy class's first use costs about a fifth less (kklass's loader), and
+images are smaller and quicker to source: arrays are written as one compound
+assignment instead of a line per element, a lazy class's variables in a few
+`declare -g` statements (kkore's writer). The loaded state is unchanged.
+`tools/bench/imgbody.sh` reads the new forms. Details are in the kklass and
+kkore changelogs.
+
 ### Lazy images by default (2026-12-12)
 
 `kk.image` now writes and starts format-v2 images (lazy classes) unless
