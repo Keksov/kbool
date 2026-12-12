@@ -264,7 +264,7 @@ nonce shows that no start wrote it again.
 
 Lazy images (`kklass/docs/dev/LAZY_PLAN.md` stage L3): every row of the image,
 fvdlg and fvserve suites runs with `KBOOL_IMAGE_LAZY=off` (format v1: the rows
-keep their meaning when kkore's default turns on), the `.lazy` rows with `on`.
+keep their meaning now that kkore's default is on; flipped 2026-12-12), the `.lazy` rows with `on`.
 The v2 image has its own key, so both images sit in the same folder and the
 lazy row is measured in the same loop as its eager row. A lazy row is printed
 only when its image says `# kbool image v2` on line 1 (a kbool without lazy

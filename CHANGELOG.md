@@ -17,6 +17,13 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### Lazy images by default (2026-12-12)
+
+`kk.image` now writes and starts format-v2 images (lazy classes) unless
+`KBOOL_IMAGE_LAZY=off`; the CI bench showed a `fvdlg --msgbox` start at about
+0.89-0.94 of the v1 time and an `fvserve` hello start at about 0.80, with no
+row slower. Details are in the kkore and kcl changelogs.
+
 ### Reads under bash 5.1/5.2 and a readonly LC_ALL (2026-12-10, the read audit)
 
 On bash 5.1 and 5.2 in a UTF-8 locale, `read` joins a line that ends in a lone

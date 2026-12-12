@@ -15,7 +15,7 @@
 #
 # Lazy images (kklass/docs/dev/LAZY_PLAN.md stage L3): every row runs with
 # KBOOL_IMAGE_LAZY=off (format v1, every class loaded at the start: the rows'
-# meaning stays the same when kkore's default turns on), the `.lazy` rows
+# meaning stays the same now that kkore's default is on; flipped 2026-12-12), the `.lazy` rows
 # with KBOOL_IMAGE_LAZY=on (format v2: an image file of its own beside the v1
 # one, in the same folder), interleaved with their eager row in the same
 # measurement. A lazy row is printed only when its image says `# kbool image
