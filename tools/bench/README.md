@@ -262,7 +262,7 @@ nonce shows that no start wrote it again.
 | `image.body.lazy.perclass` | `(lazy.msgbox − lazy) / L`, L = the lazy classes those calls loaded (a note names them): one class's lazy load — the eval of its `declare -g` one-statement text plus the loader |
 | `image.body.eager.perclass` | the same L classes cut from the v1 image (the variable blocks as the writer wrote them, element lines, and the function texts — exactly the names their lazy texts define), sourced alone in another process, / L: their share of the eager body. The cut is checked like the split (`declare -p` / `declare -f` of those names after the cut and after the whole v1 image) |
 
-Lazy images (`kklass/docs/dev/LAZY_PLAN.md` stage L3): every row of the image,
+Lazy images (`kklass/docs/dev/archive/LAZY_PLAN.md` stage L3): every row of the image,
 fvdlg and fvserve suites runs with `KBOOL_IMAGE_LAZY=off` (format v1: the rows
 keep their meaning now that kkore's default is on; flipped 2026-12-12), the `.lazy` rows with `on`.
 The v2 image has its own key, so both images sit in the same folder and the

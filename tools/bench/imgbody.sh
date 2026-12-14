@@ -50,7 +50,7 @@
 # hooks) after the whole image, the split parts and the compound parts, in
 # three processes, compared as text; a row whose load differs is not printed.
 #
-# Lazy images (kklass/docs/dev/LAZY_PLAN.md §7.1, stage L3): the v2 image of
+# Lazy images (kklass/docs/dev/archive/LAZY_PLAN.md §7.1, stage L3): the v2 image of
 # the same request (KBOOL_IMAGE_LAZY=on, its own file) is sourced whole in the
 # same loader (lazy: `@ whole`), then, at the top level, kk._lazy_need of the
 # classes fvdlg --msgbox makes that are still lazy after the source, in the
