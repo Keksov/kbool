@@ -1,11 +1,14 @@
 --- a/fv.dlg/fv.dlg.sh
 +++ b/fv.dlg/fv.dlg.sh
-@@ -81,8 +81,8 @@
+@@ -81,11 +81,8 @@
  # API, flag table and the differences from whiptail / dialog: README.md.
  
  kk.uses kklass_pascal fv.app fv.dialogs || return
 -# lazy image: the app base every dialog and every fv.serve session loads (kklass LAZY_PLAN §7.3)
 -kk.lazy --eager TApplication TDesktop TBackground || return
+-# and, in fv.dlg's own image only (`kk.image fv.dlg`, not fv.serve's), the classes every
+-# dialog loads (kklass LAZY_PLAN §7.9, option (c))
+-kk.lazy --eager --own TDlgApp TDialog TFrame TWindow || return
 +# lazy image (bench variant B, kklass LAZY_PLAN §7.3): the classes every fvdlg dialog loads
 +kk.lazy --eager TDlgApp TDesktop TBackground TDialog TFrame TWindow || return
  

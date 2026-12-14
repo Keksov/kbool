@@ -17,6 +17,17 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### Eager hints for a unit's own image (2026-12-14)
+
+`kk.lazy --eager --own CLASS...` keeps a class eager only in the image a
+script makes of that unit itself (`kk.image fv.dlg`), not in the image of
+another unit that loads it (fv.serve's). fv.dlg uses it for its dialog
+classes, so a `fvdlg --msgbox` start evaluates two classes at first use
+instead of six, and `fvserve` pays nothing for them. `tools/bench/ci.conf`
+measures it (side `pre`, kkore and kcl before the change, against the
+pointer); the hint-set variants follow the new fv.dlg.sh lines. Details are
+in the kkore and kcl changelogs.
+
 ### Cheaper lazy loads, smaller images (2026-12-12)
 
 A lazy class's first use costs about a fifth less (kklass's loader), and

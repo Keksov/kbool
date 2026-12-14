@@ -63,8 +63,8 @@ report's header shows them (a patched pin ends in ` +PATCH`).
 
 | file | applies to | what |
 |---|---|---|
-| `lazy_nohints.patch` | kcl | removes the two `kk.lazy --eager` lines (fv.dlg.sh, fv.serve.sh) and their comments: every class of the fv.dlg / fv.serve images lazy (LAZY_PLAN §7.3, hint set N) |
-| `lazy_fullhints.patch` | kcl | fv.dlg.sh's line names the classes every fvdlg dialog makes, `kk.lazy --eager TDlgApp TDesktop TBackground TDialog TFrame TWindow` (§7.3, hint set B; the ancestors follow). The directive holds for every image that loads fv.dlg, so fv.serve's image makes them eager too: `srv.start.hello.lazy` shows that cost |
+| `lazy_nohints.patch` | kcl | removes every `kk.lazy --eager` line (fv.dlg.sh's two, the `--own` one included, and fv.serve.sh's) and their comments: every class of the fv.dlg / fv.serve images lazy (LAZY_PLAN §7.3, hint set N) |
+| `lazy_fullhints.patch` | kcl | fv.dlg.sh's two lines (the plain one and the `--own` one, §7.9) become one plain line naming the classes every fvdlg dialog makes, `kk.lazy --eager TDlgApp TDesktop TBackground TDialog TFrame TWindow` (§7.3, hint set B, option (b); the ancestors follow). A plain directive holds for every image that loads fv.dlg, so fv.serve's image makes them eager too: `srv.start.hello.lazy` shows that cost |
 
 ```bash
 bash tools/bench/prepare.sh /tmp/sides nohints=kcl@pointer+lazy_nohints.patch cur=pointer full=kcl@pointer+lazy_fullhints.patch
