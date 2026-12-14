@@ -15,67 +15,108 @@ Phase names such as "launch L5.4" refer to
 [docs/dev/LAUNCH_PLAN.md](docs/dev/LAUNCH_PLAN.md). Commit hashes in parentheses
 point at the change for readers who want the diff.
 
-## Unreleased
+## 0.2.0 — 2026-12-14
 
-### Eager hints for a unit's own image (2026-12-14)
+kbool 0.2.0 brings a text user interface to bash: kcl's `fv.*` units port Free
+Vision's windows, dialogs and menus, `bin/fvdlg` shows whiptail- and
+dialog-compatible dialogs, and `bin/fvserve` lets a program in any language drive
+dialogs over a pipe. kkore's load images (`kk.image`) start a script with many
+units in about a fifth of the time. It is 0.2.0, not 0.1.2, because some
+behaviour changed: a kklass `func` answers by one rule, and load images build
+classes at their first use by default.
 
-`kk.lazy --eager --own CLASS...` keeps a class eager only in the image a
-script makes of that unit itself (`kk.image fv.dlg`), not in the image of
-another unit that loads it (fv.serve's). fv.dlg uses it for its dialog
-classes, so a `fvdlg --msgbox` start evaluates two classes at first use
-instead of six, and `fvserve` pays nothing for them. `tools/bench/ci.conf`
-measures it (side `pre`, kkore and kcl before the change, against the
-pointer); the hint-set variants follow the new fv.dlg.sh lines. Details are
-in the kkore and kcl changelogs.
+### Changes you may notice
 
-### Cheaper lazy loads, smaller images (2026-12-12)
+* **A kklass `func` answers by one rule**: with what `RESULT` holds when its body
+  ends, however it ends. A body that ends in `cond && action` now fails when
+  `cond` is false, and more bodies print inside `$( )`. The full list is in the
+  [kklass changelog](https://github.com/Keksov/kklass/blob/main/CHANGELOG.md).
+  kklass's compiled caches are rebuilt once (format 7).
+* **Load images are lazy by default**: a start through `kk.image` builds a class at
+  its first use. A script that reads a class's tables before any call of it needs
+  `kk.lazy --eager CLASS` in the class's unit, or `KBOOL_IMAGE_LAZY=off`. Scripts
+  that use `kk.uses` see no change.
+* **Images are written once again after the upgrade**: `kbool.sh` now sets
+  `KBOOL_VERSION` (0.2.0), and images are keyed on it. The first start of each
+  script that uses `kk.image` (`fvdlg`, `fvserve`) after an upgrade is a normal
+  load. A variable of that name set by a script before it sources `kbool.sh` is
+  replaced and not exported.
+* **ktests can fail a test file it passed before**: on bash 5.1 and 5.2, a file
+  that died of a bash error right after a line ending in a Latin-1 byte passed
+  with one test less; it now fails.
 
-A lazy class's first use costs about a fifth less (kklass's loader), and
-images are smaller and quicker to source: arrays are written as one compound
-assignment instead of a line per element, a lazy class's variables in a few
-`declare -g` statements (kkore's writer). The loaded state is unchanged.
-`tools/bench/imgbody.sh` reads the new forms. Details are in the kklass and
-kkore changelogs.
+### A text user interface (2026-11-09 .. 2026-12-10)
 
-### Lazy images by default (2026-12-12)
+* **kcl's `fv.*` units** (13 new units): the terminal (keys, mouse, a screen
+  buffer with 256 colours and wide characters), Free Vision's views, windows,
+  scroll bars and lists, the application and desktop, the status line and menus,
+  and the dialog widgets (buttons, labels, check boxes, radio buttons, input
+  lines with history, list boxes, message boxes). They run on every CI row,
+  including Git-bash, MSYS2 and Cygwin. Details are in the
+  [kcl changelog](https://github.com/Keksov/kcl/blob/main/CHANGELOG.md).
+* **`bin/fvdlg`**: whiptail- and dialog-compatible dialogs (`--msgbox`,
+  `--yesno`, `--inputbox`, `--passwordbox`, `--menu`, `--checklist`,
+  `--radiolist`, `--gauge`, `--textbox`, `--infobox`) with their exit codes. A
+  msgbox shows its first frame 0.15 s after launch on CI Linux, 0.26–0.31 s on
+  the Windows runtimes ([kcl/fv.dlg/README.md](kcl/fv.dlg/README.md)).
+* **`bin/fvserve`**: a UI server. A client writes TAB-separated commands to its
+  stdin (build a form, run a dialog, set a menu bar) and reads events from its
+  stdout. Clients for bash and python are in
+  [kcl/fv.serve/examples/](kcl/fv.serve/README.md#clients).
+* Both commands check for bash 5.1 in POSIX syntax (an old bash or `sh` gets one
+  line and exit 255) and refuse with 255 when there is no terminal, before
+  loading anything.
 
-`kk.image` now writes and starts format-v2 images (lazy classes) unless
-`KBOOL_IMAGE_LAZY=off`; the CI bench showed a `fvdlg --msgbox` start at about
-0.89-0.94 of the v1 time and an `fvserve` hello start at about 0.80, with no
-row slower. Details are in the kkore and kcl changelogs.
+### Load images (2026-11-24 .. 2026-12-14)
 
-### Reads under bash 5.1/5.2 and a readonly LC_ALL (2026-12-10, the read audit)
+* **`kk.image UNIT...`** (kkore) loads the same units as `kk.uses` and saves what
+  the load did; later starts source that saved state and run the units' settings
+  hooks (`kk.settings`) again. A start of `fv.dlg` takes 0.13–0.15 s instead of
+  about 0.6 s on CI Linux. `--background` writes the image in a short-lived
+  background process, so the first start is not slower. `KBOOL_IMAGE=off` turns
+  images off. Details are in the
+  [kkore changelog](https://github.com/Keksov/kkore/blob/main/CHANGELOG.md).
+* **Lazy classes** (format v2, the default since 2026-12-12): classes are built at
+  their first use. The CI bench showed a `fvdlg --msgbox` start at 0.89–0.94 of
+  the time of an image without lazy classes, and an `fvserve` start at about 0.80.
+
+### Reads on bash 5.1 and 5.2, and a readonly `LC_ALL` (2026-12-06 .. 2026-12-11)
 
 On bash 5.1 and 5.2 in a UTF-8 locale, `read` joins a line that ends in a lone
-UTF-8 lead byte (a Latin-1 `é`, for example) with the next line. On the last
-line, it keeps the newline in the value. Bash 5.3 is not affected. Every
-`read` in kklass, kkore and ktests was checked:
+UTF-8 lead byte (a Latin-1 `é`, for example) with the next line; on the last
+line it keeps the newline. Bash 5.3 is not affected. Every `read` in kbool was
+checked, and a lint test in each repository flags a new unsafe one:
 
-* **kklass**: `.kkp` compilation, `loadObjects` and the generated
-  `fromString` no longer lose or merge a record holding such a byte. The
-  compiler's path splits work the same way. Details are in the
-  [kklass changelog](https://github.com/Keksov/kklass/blob/main/CHANGELOG.md).
-* **kkore**: when `LC_ALL` is readonly and not `C` or `POSIX`, an image
-  start loads the units the normal way, without any message, and writes no
-  image. A readonly `C` or `POSIX` start still uses the image. Under `set -e`,
-  an `LC_ALL=C` prefix on a command ends the shell if `LC_ALL` is readonly,
-  even inside a `{ …; } 2>/dev/null` group. kkore no longer uses such
-  prefixes. Details are in the
-  [kkore changelog](https://github.com/Keksov/kkore/blob/main/CHANGELOG.md).
-* **ktests**: on bash 5.1/5.2 the runner could report a test file as passed
-  when a fatal bash error followed a line ending in a Latin-1 byte. That is
-  fixed. The runner also no longer hangs on a test output of 65536..65663
-  bytes on Git-bash, MSYS2 and Cygwin, and it scans test output 6 to 29 times
-  faster. Details are in the
-  [ktests changelog](https://github.com/Keksov/ktests/blob/main/CHANGELOG.md).
-* Each repository has a lint test that flags any new `read` that is unsafe
-  in this way: kklass 156, kkore 030, ktests 063 and kcl 016.
+* **kklass**: `.kkp` translation, `loadObjects` and `fromString` no longer lose
+  or merge a record holding such a byte.
+* **kcl**: `TIniFile` and `TPipe` read such lines correctly; the timed reads of
+  `THttpServer` and the `fv.*` units no longer lose a newline under load.
+* **ktests**: the false PASS above, and no more hang of the runner on a test
+  output of 65,536 to 65,663 bytes on Git-bash, MSYS2 and Cygwin.
+* **A readonly `LC_ALL`**: assigning to it ends a `set -e` shell, even through an
+  `LC_ALL=C cmd` prefix. No part of kbool assigns `LC_ALL` when it is readonly
+  any more; under a readonly `LC_ALL` other than `C` or `POSIX`, `kk.image` is a
+  plain `kk.uses`.
 
-### Lazy classes, first stage (2026-12-10)
+### Faster kcl units (2026-12-04)
 
-* kklass can register a class whose text is evaluated the first time the
-  class is used (`kk._lazy_reg`). Nothing uses it yet. The next stage makes
-  kkore images load fv's classes this way, to shorten the image start.
+* `TArray.sort` is 2 to 2.8 times faster on large arrays; `TFile`'s whole-file
+  reads on Git-bash and MSYS2 with bash 5.3 take 57 ms instead of 1280 for 1 MB.
+
+### Tools and CI (2026-11-09 .. 2026-12-14)
+
+* **`tools/termcheck/`** records what a terminal sends for about a hundred keys
+  and mouse actions, to check the key tables
+  ([tools/termcheck/README.md](tools/termcheck/README.md)).
+* **`tools/unicode/`** and **`tools/kbdlayout/`** generate `fv.unicode`'s width
+  table (Unicode 16.0.0, glibc's rules) and `fv.keyboard`'s keyboard-layout
+  tables (from xkeyboard-config).
+* **`tools/bench/`** gained suites for the `fv.*` views, `fvdlg`, `fvserve`, load
+  images and `TPipe` ([tools/bench/README.md](tools/bench/README.md)).
+* **CI**: a manual run can pick the gate suites (a partial run is labelled
+  PARTIAL); every row logs its bash's read behaviour and its python.
+* **Releasing**: `CONTRIBUTING.md` says how a release bumps `KBOOL_VERSION` with
+  this file's heading; kkore's test 020 fails while the two differ.
 
 ## 0.1.1 — 2026-11-08
 

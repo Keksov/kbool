@@ -2,15 +2,16 @@
 
 [![ci](https://github.com/Keksov/kbool/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Keksov/kbool/actions/workflows/ci.yml)
 
-**Status:** 0.1.1 — the API may still change between minor versions (0.x).
+**Status:** 0.2.0 — the API may still change between minor versions (0.x).
 
 kbool brings Free Pascal habits to bash: units you load by name with `uses`, classes written
-as `class … end` with real function bodies, and a class library of 29 units: ports of Free
-Pascal and Delphi classes (`TStringList`, `TDictionary`, `TIniFile`, `TRegEx`, …) and wrappers
-for command-line tools (`TGrep`, `TSed`, `TAwk`, …). It is for scripts that have outgrown
+as `class … end` with real function bodies, and a class library of 42 units: ports of Free
+Pascal and Delphi classes (`TStringList`, `TDictionary`, `TIniFile`, `TRegEx`, …), wrappers
+for command-line tools (`TGrep`, `TSed`, `TAwk`, …) and a text user interface after Free
+Vision (`fv.*`: windows, dialogs, menus). It is for scripts that have outgrown
 functions and globals but must stay bash; it is not for POSIX `sh` or bash older than 5.1. It
 offers **one API across bash versions and platforms**. CI runs the full test suite on
-[13 platform rows](#platforms) for every push to `main` and every pull request: bash 5.1,
+[15 platform rows](#platforms) for every push to `main` and every pull request: bash 5.1,
 5.2 and 5.3 on Linux (glibc and musl), and the current bash on macOS, FreeBSD and Windows.
 
 ## A first look
@@ -101,9 +102,10 @@ git clone --recurse-submodules https://github.com/Keksov/kbool.git
 ```
 
 Nothing is built or installed: scripts `source` `kbool.sh` from wherever the tree lives, then
-name the units they need. The commands live in `bin/` (today `fvdlg`, [whiptail-style
-dialogs](kcl/fv.dlg/README.md#the-command-binfvdlg)): `export PATH=/path/to/kbool/bin:$PATH`,
-or call `/path/to/kbool/bin/fvdlg`. How loading works (`KBOOL_HOME`, sourcing a unit file directly) is
+name the units they need. The commands live in `bin/`: `fvdlg` ([whiptail-style
+dialogs](kcl/fv.dlg/README.md#the-command-binfvdlg)) and `fvserve` (a [dialog server for any
+language](kcl/fv.serve/README.md#the-command)). Put `bin/` on the path
+(`export PATH=/path/to/kbool/bin:$PATH`), or call `/path/to/kbool/bin/fvdlg`. How loading works (`KBOOL_HOME`, sourcing a unit file directly) is
 described in [Loading kbool](docs/reference.md#loading-kbool).
 
 ## Requirements
@@ -225,7 +227,7 @@ kbool is developed with AI assistance. The roles:
   5.3.9 (MSYS2 runs one test more: it has `setsid`, Git for Windows does not), all passing
   (19389 in total). Since 2026-10-30 every push to `main` and every pull request also runs
   the 15 CI rows.
-* **The record is public**: the plans, every decision with its reason, and 27 machine-readable
+* **The record is public**: the plans, every decision with its reason, and 30 machine-readable
   phase logs ("ledgers") are kept in the repositories under `docs/dev/`. The index is
   [docs/dev/README.md](docs/dev/README.md).
 
@@ -234,9 +236,10 @@ kbool is developed with AI assistance. The roles:
 | folder | what it is | read |
 |---|---|---|
 | `kbool.sh` | the startup file: loads the system units and the configuration | [Loading kbool](docs/reference.md#loading-kbool) |
-| [`kkore/`](kkore/README.md) | the system units (loaded by `kbool.sh`): the unit loader `kk.unit` / `kk.uses` / `kk.project` / `kk.config` / `kk.defined` / `kk.namespace` (`kuse.sh`), output and argument helpers (`klib.sh`), the error trap (`kerr.sh`), frames and unique names (`kvar.sh`), a key/value store (`kcfg.sh`) | [kkore/README.md](kkore/README.md) |
+| [`kkore/`](kkore/README.md) | the system units (loaded by `kbool.sh`): the unit loader `kk.unit` / `kk.uses` / `kk.project` / `kk.config` / `kk.defined` / `kk.namespace` (`kuse.sh`), output and argument helpers (`klib.sh`), the error trap (`kerr.sh`), frames and unique names (`kvar.sh`), a key/value store (`kcfg.sh`), load images `kk.image` (`kimghit.sh`, `kimage.sh`) | [kkore/README.md](kkore/README.md) |
 | [`kklass/`](kklass/docs/kklass_book.md) | classes: `defineClass`, the declarative API, the Pascal DSL (`class … end`), compiled caches, serialization | [the kklass book](kklass/docs/kklass_book.md), chapter [Units and uses](kklass/docs/kklass_book.md#units-and-uses) |
-| [`kcl/`](kcl/README.md) | 29 units in 26 folders: ports of FPC/Delphi classes (`TList`, `TStringList`, `TDictionary`, `TIniFile`, `TPath`, …) and CLI-tool wrappers (`TGrep`, `TSed`, `TAwk`, …) | [kcl/README.md](kcl/README.md) |
+| [`kcl/`](kcl/README.md) | 42 units in 39 folders: ports of FPC/Delphi classes (`TList`, `TStringList`, `TDictionary`, `TIniFile`, `TPath`, …), CLI-tool wrappers (`TGrep`, `TSed`, `TAwk`, …) and the `fv.*` text user interface | [kcl/README.md](kcl/README.md) |
+| `bin/` | the commands `fvdlg` (whiptail- and dialog-compatible dialogs) and `fvserve` (a dialog server driven over a pipe) | [fv.dlg](kcl/fv.dlg/README.md#the-command-binfvdlg), [fv.serve](kcl/fv.serve/README.md#the-command) |
 | [`ktests/`](ktests/README.md) | the test framework and runner every suite uses | [ktests/docs/README.md](ktests/docs/README.md) |
 | `tests/tests.sh` | the master runner: every `*/tests/tests.sh` of the tree | [Running the tests](#running-the-tests) |
 | [`docs/dev/`](docs/dev/README.md) | the development history: plans, ledgers, reviews, coverage notes | [docs/dev/README.md](docs/dev/README.md) |
