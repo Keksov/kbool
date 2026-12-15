@@ -8,7 +8,7 @@ kbool brings Free Pascal habits to bash: units you load by name with `uses`, cla
 as `class … end` with real function bodies, and a class library of 42 units: ports of Free
 Pascal and Delphi classes (`TStringList`, `TDictionary`, `TIniFile`, `TRegEx`, …), wrappers
 for command-line tools (`TGrep`, `TSed`, `TAwk`, …) and a text user interface after Free
-Vision (`fv.*`: windows, dialogs, menus). It is for scripts that have outgrown
+Vision (`fv.*`: windows, dialogs, menus; [overview](kcl/docs/fv.md)). It is for scripts that have outgrown
 functions and globals but must stay bash; it is not for POSIX `sh` or bash older than 5.1. It
 offers **one API across bash versions and platforms**. CI runs the full test suite on
 [15 platform rows](#platforms) for every push to `main` and every pull request: bash 5.1,
