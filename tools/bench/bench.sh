@@ -78,6 +78,9 @@
 #                     locale (C.UTF-8 or the first found), where the bash 5.1 /
 #                     5.2 sinks read under an LC_ALL=C prefix (kcl read audit
 #                     R2): the old / new kcl sides show its price
+#            fmpanel -- (kfm stage 0-5) fvviewcases.sh's fm-panel cases (a
+#                     prototype file panel painter: paint, paint+init, down per
+#                     mode) beside F-1's views-paint cases, reported as fvviews
 # --n N      calls (call, drift), actions (fv, fvviews) or records (tpipe) per
 #            measurement; default 2000 for call and drift, 10 for fv and
 #            fvviews, 20000 records for tpipe, 5 starts for image and fvdlg,
@@ -98,6 +101,7 @@ IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks img-body)
 FVDLG_CASES=(dlg-proc dlg-miss dlg-inproc)
 SRV_CASES=(srv-start srv-active srv-quiet srv-python)
 TP_CASES=(tp-each tp-count tp-tolist tp-bare)
+FMP_CASES=(views-paint-80 fm-panel-80 views-paint fm-panel)
 
 die() { echo "bench.sh: $*" >&2; exit 2; }
 
@@ -161,7 +165,7 @@ has_kk=0 has_fv=0 has_img=0 has_dlg=0 has_srv=0 has_tp=0
 for suite in "${SUITES[@]}"; do
     case $suite in
         call|drift) has_kk=1 ;;
-        fv|fvviews) has_fv=1 ;;
+        fv|fvviews|fmpanel) has_fv=1 ;;
         image) has_img=1 ;;
         fvdlg) has_dlg=1 ;;
         fvserve) has_srv=1 ;;
@@ -407,6 +411,7 @@ for suite in "${SUITES[@]}"; do
         drift) cases=("${DRIFT_CASES[@]}") script=cases.sh n=${N:-2000} ;;
         fv)    cases=("${FV_CASES[@]}") script=fvcases.sh n=${N:-10} ;;
         fvviews) cases=("${FVV_CASES[@]}") script=fvviewcases.sh n=${N:-10} ;;
+        fmpanel) cases=("${FMP_CASES[@]}") script=fvviewcases.sh n=${N:-10} ;;
         image) cases=("${IMG_CASES[@]}") script=imgcases.sh n=${N:-5} ;;
         fvdlg) cases=("${FVDLG_CASES[@]}") script=fvdlgcases.sh n=${N:-5} ;;
         fvserve) cases=("${SRV_CASES[@]}") script=fvservecases.sh n=${N:-20} ;;
@@ -420,7 +425,7 @@ for suite in "${SUITES[@]}"; do
     done
 
     say ""
-    if [[ $suite == fv || $suite == fvviews || $suite == image || $suite == fvdlg || $suite == fvserve ]]; then
+    if [[ $suite == fv || $suite == fvviews || $suite == fmpanel || $suite == image || $suite == fvdlg || $suite == fvserve ]]; then
         if [[ $suite == fvserve ]]; then
             say "### fvserve: ms per row (bin/fvserve headless as a coprocess: round trips, per command; srv.idle.cpu: CPU ms per 10 s of quiet), median of $ROUNDS (min-max)"
         elif [[ $suite == fvdlg ]]; then

@@ -177,6 +177,7 @@ jobs:
           done
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
+          bash .github/ci/fmprobe.sh
 
       - name: gate
         id: gate
@@ -315,6 +316,7 @@ jobs:
           if [ "$GNUBIN" = yes ]; then PATH="$PATH:$(brew --prefix coreutils)/libexec/gnubin"; export PATH; fi
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
+          bash .github/ci/fmprobe.sh
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
@@ -452,6 +454,7 @@ jobs:
             ws=$(pwd)
             sh .github/ci/pyprobe.sh
             bash .github/ci/readprobe.sh
+            bash .github/ci/fmprobe.sh
             rc=5
             if ! suites=$(sh .github/ci/suites.sh); then
               rc=2
@@ -590,6 +593,7 @@ jobs:
           "$GBASH" --version | sed -n 1p
           sh .github/ci/pyprobe.sh
           "$GBASH" .github/ci/readprobe.sh
+          "$GBASH" .github/ci/fmprobe.sh
           set +e
           "$KCL_NC" -h 2>&1 | sed -n 1p
           if suites=$(sh .github/ci/suites.sh); then
@@ -622,6 +626,7 @@ jobs:
           /usr/bin/bash --version | sed -n 1p
           sh .github/ci/pyprobe.sh
           /usr/bin/bash .github/ci/readprobe.sh
+          /usr/bin/bash .github/ci/fmprobe.sh
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose

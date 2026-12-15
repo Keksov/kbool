@@ -82,6 +82,7 @@ bash --version | head -1
 if [ -r /etc/os-release ]; then ( . /etc/os-release; echo "$PRETTY_NAME" ); fi
 sh /src/.github/ci/pyprobe.sh
 bash /src/.github/ci/readprobe.sh
+bash /home/kb/kbool/.github/ci/fmprobe.sh || true
 
 set +e
 # GATE_SUITES (docker run -e): the manual run's suites; suites.sh validates them (letters,

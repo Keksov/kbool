@@ -196,6 +196,15 @@
 #                        without TMenuBar (before P3 3f): a note
 #   views-paint-80       paint.80x24.paint, paint.80x24.paint+init
 #   views-paint          paint.200x50.paint, paint.200x50.paint+init
+#   fm-panel-80, fm-panel  (kfm stage 0-5, kcl/docs/dev/fm/STAGE0.md) the
+#                        views-paint scene with a prototype file panel in each
+#                        window (TFmPanel: name / size / date columns, a colour
+#                        per row, 10 000 entries; size and date strings cached
+#                        per entry, the caches emptied before every paint):
+#                        fm.W.cols.paint, .paint+init, .down (one writeRows
+#                        per column), fm.W.lines.paint, .paint+init, .down (one
+#                        writeLines of composed rows); down = the focus one row
+#                        down inside the page, only the two changed rows drawn
 # N (default 10) = actions per measurement. Before the timing every action runs
 # once with the dispatch and write counters on (kklass's dispatchers and
 # fv.video's writes wrapped in counting shims, as kcl/fv.views/tests'
@@ -218,12 +227,12 @@ source "$ROOT/kbool.sh" || exit 2
 kk.uses fv.app || exit 2
 
 case $CASE in
-    views-80|views-overlap-80|views-p2-80|views-list-80|views-paint-80|views-dialog-80|views-menu-80) W=80 H=24 ;;
-    views-200|views-list-200|views-paint) W=200 H=50 ;;
+    views-80|views-overlap-80|views-p2-80|views-list-80|views-paint-80|views-dialog-80|views-menu-80|fm-panel-80) W=80 H=24 ;;
+    views-200|views-list-200|views-paint|fm-panel) W=200 H=50 ;;
     views-resize) W=80 H=24 ;;
     *) echo "fvviewcases.sh: unknown case '$CASE'" >&2; exit 2 ;;
 esac
-if [[ $CASE == views-list-* || $CASE == views-paint* ]] && ! declare -F TListViewer.new >/dev/null; then
+if [[ $CASE == views-list-* || $CASE == views-paint* || $CASE == fm-panel* ]] && ! declare -F TListViewer.new >/dev/null; then
     echo "# note: no TListViewer in this kcl (before P3 3b): $CASE not measured"
     exit 0
 fi
@@ -319,6 +328,20 @@ TPaintDlg.HandleEvent() {
 }
 build TPaintDlg
 fi
+# (kfm stage 0-5) TFmPanel: a TListViewer drawn by fmpaint (the stage-5 Painter
+# field done by hand) whose Down inside the page repaints only the old and the
+# new focused row (one drawPart over both when they are neighbours; past the
+# page's last row the focus wraps to its top row: the page never moves)
+if [[ $CASE == fm-panel* ]]; then
+class TFmPanel : TListViewer
+    public
+        nofields override proc Draw
+        nofields override proc HandleEvent
+end
+TFmPanel.Draw() { fmpaint "$this" || return; }
+TFmPanel.HandleEvent() { fmevent "$this" "$@" || return; }
+build TFmPanel
+fi
 # mkdlg NAME P CLASS -- the test dialog with its controls named P_in1,
 # P_l1, ... (not inserted anywhere): the design's 8-control dialog (P3 §8):
 # two input lines (MaxLen 255) with their labels, check boxes (3), OK
@@ -407,12 +430,12 @@ listdata() {
     LJ=({报,告,文,件,数,据,项,目,系,统}{管,理,用,户,设,置,网,络,服,务}{图,像,音,乐,视,频,文,档,表,格}{演,示,代,码,测,试,结,果,版,本}_{0..5}.txt)
     LJ=("${LJ[@]/%/   4096}")
 }
-# lwin NAME AX AY BX BY TITLE NUM ARRAY -- a TWindow with a TListViewer over
-# ARRAY on its interior and the standard vertical bar (FV's file panel)
+# lwin NAME AX AY BX BY TITLE NUM ARRAY [CLASS] -- a TWindow with a TListViewer
+# (or CLASS) over ARRAY on its interior and the standard vertical bar (FV's file panel)
 lwin() {
     TWindow.new "$1" "$2" "$3" "$4" "$5" "$6" "$7"
     fv.views.standardScrollBar "$1" "$FV_SB_VERTICAL"
-    TListViewer.new "${1}l" 1 1 $(( $4 - $2 - 1 )) $(( $5 - $3 - 1 )) 1 '' "$RESULT"
+    "${9:-TListViewer}.new" "${1}l" 1 1 $(( $4 - $2 - 1 )) $(( $5 - $3 - 1 )) 1 '' "$RESULT"
     local -n __b_l=${1}l_data __b_a=$8
     __b_l[GrowMode]=$(( FV_GF_GROWHIX | FV_GF_GROWHIY )) __b_l[List]=$8
     fv.views.listSetRange "${1}l" "${#__b_a[@]}"
@@ -548,6 +571,101 @@ tlkind() {
     tlpaint() { tlpaintk "$@"; }
 }
 
+# ---- (kfm stage 0-5) the file panel painter prototype -----------------------
+# The directory both panels show: FM_name / FM_kind / FM_size / FM_mtime (every
+# 7th entry a directory), FM_mk the marks, FM_fsz / FM_fdt the cached size and
+# date column strings per entry (kfm PLAN §5.1). Columns: the name (the rest of
+# the row), `│` + the size in 7 cells, `│` + `yy-mm-dd hh:mm`; `|` without a
+# UTF-8 locale. FMMODE 1 = one writeRows per column (fv.video cuts and pads by
+# cells), 2 = one writeLines of rows composed here (in TLLOC: characters)
+FM_W_SZ=8 FM_W_DT=15 FMMODE=1 FMBAR='│'
+[[ -n $TLLOC ]] || FMBAR='|'
+declare -A FMAT=()
+# fmdata N -- the directory of N entries
+fmdata() {
+    local i
+    FM_name=() FM_kind=() FM_size=() FM_mtime=() FM_mk=() FM_fsz=() FM_fdt=()
+    for (( i = 0; i < $1; i++ )); do
+        if (( i % 7 == 0 )); then FM_name[i]="dir_$i" FM_kind[i]=d; else FM_name[i]="file_report_$i.txt" FM_kind[i]=f; fi
+        FM_size[i]=$(( i * 7919 % 50000000 )) FM_mtime[i]=$(( 1700000000 + i * 3607 ))
+    done
+}
+# fmcache I -- entry I's column strings, as kfm caches them
+fmcache() {
+    local s=${FM_size[$1]}
+    if (( s >= 10000000 )); then s="$(( s / 1048576 ))M"; fi
+    printf -v "FM_fsz[$1]" '%s%7s' "$FMBAR" "$s"
+    printf -v "FM_fdt[$1]" "%s%(%y-%m-%d %H:%M)T" "$FMBAR" "${FM_mtime[$1]}"
+}
+# fmpaint V -- the rows FV_CLIP_Y1 .. Y2-1 of panel V: the focused entry colour 3
+# (4 when the panel is not active), a marked one 4, a directory 5, else 2; the
+# names checked once per paint (a control character: that name's as `?`)
+fmpaint() {
+    if ! [ "${FV_DRAW_VIEW-}" = "$1" ]; then return 0; fi
+    local -n __b_d=${1}_data
+    local w=${__b_d[SizeX]:-0} t=${__b_d[TopItem]:-0} f=${__b_d[Focused]:-0} n=${__b_d[Range]:-0}
+    local y=$FV_CLIP_Y1 y2=$FV_CLIP_Y2 i c wn
+    local c2=${FV_DRAW_PAL:1:1} c3=${FV_DRAW_PAL:2:1} c4=${FV_DRAW_PAL:3:1} c5=${FV_DRAW_PAL:4:1}
+    local -a tn=() tz=() td=() sy=() tr=() ar=()
+    if (( y2 > ${__b_d[SizeY]:-0} )); then y2=${__b_d[SizeY]:-0}; fi
+    wn=$(( w - FM_W_SZ - FM_W_DT ))
+    if (( y >= y2 || wn < 1 )); then return 0; fi
+    if (( (${__b_d[State]:-0} & (FV_SF_SELECTED | FV_SF_ACTIVE)) != (FV_SF_SELECTED | FV_SF_ACTIVE) )); then c3=$c4; fi
+    for (( ; y < y2; y++ )); do
+        i=$(( t + y ))
+        if (( i < n )); then
+            [[ -n ${FM_fsz[i]+x} ]] || fmcache "$i"
+            if (( i == f )); then c=$c3
+            elif [[ -n ${FM_mk[i]-} ]]; then c=$c4
+            elif [[ ${FM_kind[i]} == d ]]; then c=$c5
+            else c=$c2; fi
+            tn[y]=" ${FM_name[i]}" tz[y]=${FM_fsz[i]} td[y]=${FM_fdt[i]} sy[y]=$c
+        else tn[y]='' tz[y]=$FMBAR td[y]=$FMBAR sy[y]=$c2; fi
+    done
+    local IFS=' '
+    if [[ ${tn[*]} == *[[:cntrl:]]* ]]; then for y in "${!tn[@]}"; do tn[y]=${tn[y]//[[:cntrl:]]/?}; done; fi
+    if (( FMMODE == 1 )); then
+        fv.views.writeRows 0 0 "$wn" tn sy || FAIL+=" [fmpaint: writeRows rc $?]"
+        fv.views.writeRows "$wn" 0 "$FM_W_SZ" tz sy || FAIL+=" [fmpaint: writeRows rc $?]"
+        fv.views.writeRows $(( wn + FM_W_SZ )) 0 "$FM_W_DT" td sy || FAIL+=" [fmpaint: writeRows rc $?]"
+        return 0
+    fi
+    fmrows
+    fv.views.writeLines 0 0 tr ar || FAIL+=" [fmpaint: writeLines rc $?]"
+}
+# fmrows -- fmpaint's rows composed (its tn tz td sy w wn -> tr ar), in
+# characters (TLLOC, as tlrowsk)
+fmrows() {
+    local LC_ALL=${TLLOC:-C}
+    local y s c
+    for y in "${!tn[@]}"; do
+        s=${tn[y]}$TLB
+        tr[y]=${s:0:wn}${tz[y]}${TLB:0:FM_W_SZ-${#tz[y]}}${td[y]}${TLB:0:FM_W_DT-${#td[y]}}
+        c=${sy[y]}
+        if [[ -z ${FMAT[$c$w]-} ]]; then FMAT[$c$w]=${TLB:0:w}; FMAT[$c$w]=${FMAT[$c$w]// /$c}; fi
+        ar[y]=${FMAT[$c$w]}
+    done
+}
+# fmevent V ARGS... -- TFmPanel.HandleEvent: Down inside the page (two rows), else TListViewer's
+fmevent() {
+    if [ "$FV_EV_WHAT" = evKeyDown ] && [ "$FV_EV_KEY" = kbDown ]; then
+        local -n __b_d=${1}_data
+        local t=${__b_d[TopItem]:-0} o=${__b_d[Focused]:-0} h=${__b_d[SizeY]:-1} n
+        n=$(( o + 1 ))
+        if (( n >= t + h || n >= ${__b_d[Range]:-0} )); then n=$t; fi
+        __b_d[Focused]=$n
+        if (( n == o + 1 )); then fv.views.drawPart "$1" fmpaint $(( o - t )) $(( n - t + 1 )) || :
+        else
+            fv.views.drawPart "$1" fmpaint $(( o - t )) $(( o - t + 1 )) || :
+            fv.views.drawPart "$1" fmpaint $(( n - t )) $(( n - t + 1 )) || :
+        fi
+        fv.views.clearEvent "$1"
+        return 0
+    fi
+    fv.views._lvEvent "$1" "${@:2}"
+}
+fmmoved() { [ "${w2l_data[Focused]}" = "$(( $1 + 1 ))" ]; }
+
 # win NAME AX AY BX BY TITLE NUM [LEAFCLASS] -- a TWindow with a selectable
 # leaf (default TTestList) over its interior, following it on a resize
 win() {
@@ -574,6 +692,8 @@ scene() {
         # (P3 3b) the stand-in window, then the list window in front of it
         list)    win w2 "$hw" 0 "$W" "$wh" 'Panel two' 2; lwin w1 0 0 "$hw" "$wh" 'Files' 1 LA ;;
         lists)   lwin w1 0 0 "$hw" "$wh" 'Files' 1 LA; lwin w2 "$hw" 0 "$W" "$wh" 'Panel two' 2 LA ;;
+        # (kfm stage 0-5) the same with the prototype file panels
+        fmlists) lwin w1 0 0 "$hw" "$wh" 'Files' 1 FM_name TFmPanel; lwin w2 "$hw" 0 "$W" "$wh" 'Panel two' 2 FM_name TFmPanel ;;
         # (P3 3f) the bar first (the desktop from row 1), the windows below it
         menu)    menubar; win w1 0 0 "$hw" $(( wh - 1 )) 'Files' 1; win w2 "$hw" 0 "$W" $(( wh - 1 )) 'Panel two' 2 ;;
     esac
@@ -1055,6 +1175,27 @@ case $CASE in
         checked "$L.paint: one bar shown" test "$(( w1__fvsb1_data[State] & FV_SF_VISIBLE )):$(( w2__fvsb1_data[State] & FV_SF_VISIBLE ))" = "0:$FV_SF_VISIBLE"
         if [[ -n $FAIL ]] || [[ -s $ERRF ]]; then echo "fvviewcases.sh: $CASE: the check failed:$FAIL $(head -c 600 "$ERRF")" >&3; exit 3; fi
         paints "$L"
+        ;;
+    fm-panel|fm-panel-80)
+        L=fm.${W}x$H
+        fmdata 10000
+        scene fmlists
+        run ''; app.Idle   # (the first paint; the Idle a terminal gives between keys)
+        # (every paint starts with empty column caches: a directory just read)
+        eval "__fm_$(declare -f unshow)"
+        unshow() { __fm_unshow; FM_fsz=() FM_fdt=(); }
+        for FMMODE in 1 2; do
+            M=cols; (( FMMODE == 2 )) && M=lines
+            unshow; run ''; app.Idle
+            paintcount "$L.$M"
+            count "$L.$M.down" '' "$K_DOWN" '' '' fmmoved "${w2l_data[Focused]:-0}"
+        done
+        if [[ -n $FAIL ]] || [[ -s $ERRF ]]; then echo "fvviewcases.sh: $CASE: the check failed:$FAIL $(head -c 600 "$ERRF")" >&3; exit 3; fi
+        for FMMODE in 1 2; do
+            M=cols; (( FMMODE == 2 )) && M=lines
+            paints "$L.$M"
+            timed "$L.$M.down" '' "$K_DOWN" "$K_DOWN" ''
+        done
         ;;
     views-resize)
         scene side

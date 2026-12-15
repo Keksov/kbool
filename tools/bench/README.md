@@ -17,7 +17,7 @@ alike.
 | `imgcases.sh ROOT CASE [N]` | one image case (kkore's `kk.image`, ROOT's `kcl/fv.dlg`): starts in fresh processes; prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `fvservecases.sh ROOT CASE [N]` | one fvserve case (ROOT's `bin/fvserve`, headless, as a coprocess); prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `tpipecases.sh ROOT CASE [N]` | one tpipe case (ROOT's `kcl/tpipe`): microseconds per record of one sink or a bare read loop over a fixed producer; prints `LABEL MICROSECONDS` lines and `# note` lines (locale, bash, whether the `LC_ALL=C` prefix path is taken) |
-| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe`; a Markdown report |
+| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe`, `fmpanel`; a Markdown report |
 | `prepare.sh DEST SPEC...` | builds sides: kbool copies with kklass, kcl and/or kkore at a ref (`pointer` = as checked out), optionally patched from `variants/` |
 | `ci.conf` | what `.github/workflows/bench.yml` runs on a push to the `perf` branch |
 
@@ -216,6 +216,27 @@ bash tools/bench/bench.sh --rounds 5 old=/tmp/sides/old cur=/tmp/sides/cur -- fv
 ```
 
 A kcl without `fv.app` (before kcl fv P2) stops each case with rc 2.
+
+## The fmpanel suite
+
+kfm stage 0-5 (`kcl/docs/dev/fm/STAGE0.md`): a prototype file panel painter in
+F-1's scene, beside F-1 itself. The cases are fvviewcases.sh's `views-paint-80`
+and `views-paint` (F-1's `paint.W.*` rows) and `fm-panel-80` / `fm-panel`: the
+same two windows, each with a `TFmPanel` (a `TListViewer` whose Draw is the
+prototype painter) over one 10 000-entry directory: name, `│` + size,
+`│` + `yy-mm-dd hh:mm`, a colour per row (focused, marked, directory, plain),
+the names checked once per paint for control characters. The size and date
+strings are cached per entry and the caches emptied before every paint.
+
+| action | what is timed |
+|---|---|
+| `fm.W.cols.paint`, `.paint+init` | the first paint (as `paint.W.*`) with one `writeRows` per column (3 per panel: fv.video cuts and pads by cells) |
+| `fm.W.lines.paint`, `.paint+init` | the same with one `writeLines` of rows composed by the painter |
+| `fm.W.cols.down`, `fm.W.lines.down` | Down inside the page: only the old and the new focused row drawn (one `drawPart` over both; past the page's last row the focus wraps to its top) |
+
+```bash
+bash tools/bench/bench.sh --rounds 5 cur=. -- fmpanel
+```
 
 ## The image suite
 
