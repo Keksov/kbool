@@ -10,10 +10,13 @@
 #        under `local LC_ALL=C GLOBSORT=` with LC_ALL / GLOBSORT exported
 #   0-3  tools: cp flavour, -v, line timing, stdbuf, sort -z, find -print0 /
 #        -printf, mv -n, rm --one-file-system / -x, `cp -R s/`, mv over 0444,
-#        case folding, device numbers; Windows runtimes: link modes
+#        case folding, device numbers; Windows runtimes: link modes, sibling
+#        links inside one `cp -R -P` tree and a second link pass (Q16-b)
 #   0-4  shell-out on a pty (script(1)): fv.video init, Ctrl+S / Ctrl+O keys,
 #        `trap : INT` around a child (foreground and `&` + wait), stty modes
-# Local knobs: FMPROBE_TMP (fixture base), FMPROBE_ONLY ("01 02 03 04"),
+#   0-6  the `stty -a` fields that differ from before initVideo: raw, during
+#        each child (after doneVideo), at the end (uses 0-4's files)
+# Local knobs: FMPROBE_TMP (fixture base), FMPROBE_ONLY ("01 02 03 04 06"),
 # FMPROBE_SIZES, FMPROBE_SORT (entry counts), FMPROBE_BIGMB (cp -v source),
 # FMPROBE_NOTIMEOUT=1 (the watchdog instead of timeout).
 if (( BASH_VERSINFO[0] < 5 )); then echo "fm probe: bash $BASH_VERSION: older than 5, skipped"; exit 0; fi
@@ -153,10 +156,13 @@ p01() {
 
 # ---- 0-2 sort and glob order ----------------------------------------------------------
 p02() {
-    local n m i t0 ts tz eq s sizes=${FMPROBE_SORT:-10000 30000 100000} last=0
+    local n m i t0 ts tz eq s sizes=${FMPROBE_SORT:-10000 30000 100000} last=0 hh
     local -a keys sp o1 pr rec o2
+    # (the Windows runtimes: 50k and 70k instead of 100k, for their threshold)
+    [[ -n $WIN && -z ${FMPROBE_SORT-} ]] && sizes='10000 30000 50000 70000'
     for n in $sizes; do
         if (( n >= 100000 && ( ${#WIN} || last > 2000000 ) )); then echo "fm probe: 0-2 sort n=$n skipped (${WIN:-30k sparse > 2 s})"; continue; fi
+        if (( n >= 50000 && last > 8000000 )); then echo "fm probe: 0-2 sort n=$n skipped (the last sparse > 8 s)"; continue; fi
         RANDOM=42; keys=()
         for (( i = 0; i < n; i++ )); do keys[i]=$(( (RANDOM * 32768 + RANDOM) * 8 )); done
         for (( m = 1; m <= n; m *= 10 )); do :; done
@@ -178,7 +184,8 @@ p02() {
     local g=$T/g U='' l
     mkdir -p -- "$g"; i=0
     for s in ab $'\303\251.txt' Zed a.txt _x Makefile b.txt a-b README.md; do
-        : > "$g/$s"; touch -t "20200101$(printf %02d $(( 10 + i++ )))00" -- "$g/$s"
+        printf -v hh '%02d' $(( 10 + i++ ))
+        : > "$g/$s"; touch -t "20200101${hh}00" -- "$g/$s"
     done
     for l in en_US.UTF-8 en_US.utf8 C.UTF-8 C.utf8; do
         [[ $(LC_ALL=$l "$BASH" -c 'printf %s "${#1}"' _ $'\303\251' 2>&1) == 1 ]] && { U=$l; break; }
@@ -278,6 +285,59 @@ p03links() { # the Windows runtimes: ln -s and cp -R -P of links, MSYS / CYGWIN 
         kind "$L/o2/$n"; s+=" native:$n=rc$rc:$REPLY"
     done
     echo "fm probe: 0-3 links $s"
+    p03xlink
+}
+# xk PATH -> REPLY = kind:target:resolves|dangling (the target as readlink reads it)
+xk() {
+    kind "$1"
+    if [[ $REPLY == link ]]; then
+        REPLY+=":$(readlink -- "$1" 2>/dev/null):"
+        if [[ -e $1 ]]; then REPLY+=ok; else REPLY+=dangling; fi
+    fi
+}
+# winls DIR -- REPLY = what Windows sees there (cmd's `dir /a:l`): NAME=SYMLINKD|SYMLINK|
+# JUNCTION per native reparse point, "none" if there is none
+winls() {
+    local l w o='' re='<(SYMLINKD|SYMLINK|JUNCTION)>[[:space:]]+([^[:space:]]+)'
+    w=$(cygpath -w -- "$1" 2>/dev/null) || { REPLY=-; return; }
+    while IFS= read -r l; do
+        [[ $l =~ $re ]] && o+=" ${BASH_REMATCH[2]}=${BASH_REMATCH[1]}"
+    done < <(MSYS2_ARG_CONV_EXCL='*' tmo 20 cmd.exe /d /c dir /a:l "$w" 2>/dev/null < /dev/null)
+    REPLY=${o# }; [[ -n $REPLY ]] || REPLY=none
+}
+# p03xlink -- Q16-b: relative links to siblings inside ONE cp -R -P tree (a_link -> z_dir
+# is copied before its target, z_link -> a_dir after it; b_link -> missing where it can be
+# made), unset vs nativestrict, and a second pass: the data first, then every link made
+# again from readlink with nativestrict
+p03xlink() {
+    local X=$W/x s m rc n t ns=winsymlinks:nativestrict
+    local -a ln=(a_link z_link b_link)
+    mkdir -p -- "$X/src/t/a_dir" "$X/src/t/z_dir"; echo a > "$X/src/t/a_dir/f"; echo z > "$X/src/t/z_dir/f"
+    # (native links where the runtime makes them, else its default kind: noted as src-mode)
+    ( cd -- "$X/src/t" && MSYS=$ns CYGWIN=$ns ln -s z_dir a_link && MSYS=$ns CYGWIN=$ns ln -s a_dir z_link ) 2>/dev/null \
+        && s='src-mode=native' \
+        || { s='src-mode=default'; ( cd -- "$X/src/t" && rm -f a_link z_link && unset MSYS CYGWIN && ln -s z_dir a_link && ln -s a_dir z_link ) 2>/dev/null; }
+    ( cd -- "$X/src/t" && MSYS=$ns CYGWIN=$ns ln -s missing b_link ) 2>/dev/null
+    s+=" src:"; for n in "${ln[@]}"; do xk "$X/src/t/$n"; s+=" $n=$REPLY"; done
+    winls "$X/src/t"; s+=" win: $REPLY"
+    for m in unset native; do
+        mkdir -p -- "$X/$m"
+        if [[ $m == unset ]]; then ( unset MSYS CYGWIN; exec cp -R -P -p -- "$X/src/t" "$X/$m/" ) 2>/dev/null; rc=$?
+        else MSYS=$ns CYGWIN=$ns cp -R -P -p -- "$X/src/t" "$X/$m/" 2>/dev/null; rc=$?; fi
+        s+=" | $m rc=$rc:"; for n in "${ln[@]}"; do xk "$X/$m/t/$n"; s+=" $n=$REPLY"; done
+        winls "$X/$m/t"; s+=" win: $REPLY"
+    done
+    # the second pass on the nativestrict copy: each link made again from the source's readlink
+    rc=0
+    for n in "${ln[@]}"; do
+        [[ -L $X/src/t/$n ]] || continue
+        t=$(readlink -- "$X/src/t/$n")
+        rm -f -- "$X/native/t/$n"
+        MSYS=$ns CYGWIN=$ns ln -s -- "$t" "$X/native/t/$n" 2>/dev/null || rc=1
+    done
+    s+=" | 2pass rc=$rc:"; for n in "${ln[@]}"; do xk "$X/native/t/$n"; s+=" $n=$REPLY"; done
+    winls "$X/native/t"; s+=" win: $REPLY"
+    echo "fm probe: 0-3 xlink $s"
 }
 
 # ---- 0-4 shell-out on a pty ------------------------------------------------------------
@@ -289,6 +349,7 @@ p04() {
 # the shell-out's child: reports a SIGINT (its trap), else ends after 5 s
 P=$1 tag=$2
 trap 'echo "$tag=INT" >> "$P/res"; exit 130' INT
+stty -a < /dev/tty > "$P/a.child.$tag" 2>&1; stty -g < /dev/tty > "$P/g.child.$tag" 2>&1
 : > "$P/$tag.ready"
 for (( i = 0; i < 50; i++ )); do sleep 0.1; done
 echo "$tag=noINT" >> "$P/res"; exit 3
@@ -301,9 +362,9 @@ mark() { : > "$P/$1"; }
 trap 'mark end' EXIT
 source "$ROOT/kbool.sh" && kk.uses fv.drivers || { res "load=fail"; exit 1; }
 key() { FV_EV_KEY=''; fv.drivers.getEvent 10; res "$1=${FV_EV_KEY:-none}"; }
-s0=$(stty -g < /dev/tty)
+s0=$(stty -g < /dev/tty); stty -a < /dev/tty > "$P/a.0" 2>&1; echo "$s0" > "$P/g.0"
 fv.video.initVideo || { res "init=fail"; exit 1; }
-s1=$(stty -g <&"$FV_TTY_FD")
+s1=$(stty -g <&"$FV_TTY_FD"); stty -a <&"$FV_TTY_FD" > "$P/a.raw" 2>&1
 [[ $(stty -a <&"$FV_TTY_FD") == *-ixon* ]] && res "raw-ixon=off" || res "raw-ixon=ON"
 mark k1; key ctrlS
 mark k2; key ctrlO
@@ -334,6 +395,7 @@ dos bgr
 [[ $(stty -g <&"$FV_TTY_FD") == "$s1" ]] && res "reraw=same" || res "reraw=DIFF"
 mark k4; key after
 fv.video.doneVideo
+stty -a < /dev/tty > "$P/a.end" 2>&1; stty -g < /dev/tty > "$P/g.end" 2>&1
 [[ $(stty -g < /dev/tty) == "$s0" ]] && res "final=same" || res "final=DIFF"
 EOF
     w() { local i; for (( i = 0; i < 150; i++ )); do [[ -e $P/$1 ]] && return 0; [[ -e $P/end ]] && return 1; sleep 0.1; done; return 1; }
@@ -359,8 +421,61 @@ EOF
     echo "fm probe: 0-4 pty script=$SCRIPTK rc=$rc$s alt: ?1049h=$h ?1049l=$l ctrlO-switch=$n"
 }
 
+# ---- 0-6 stty fields around doneVideo (0-4's files) -------------------------------------
+# sttyset FILE NAME -- the `stty -a` fields of FILE into the assoc array NAME (one per
+# setting; "x = y" -> x=y, "speed N baud" -> speed=N, rows / columns either order, the
+# BSD "lflags:" heads dropped)
+sttyset() {
+    local -n _s=$2
+    local -a a
+    local t
+    _s=()
+    while read -ra a; do for t in "${a[@]}"; do _s["$t"]=1; done; done < <(LC_ALL=C sed -E \
+        -e 's/ = /=/g' -e 's/speed ([0-9]+) baud/speed=\1/' -e 's/([0-9]+) (rows|columns)/\2=\1/g' \
+        -e 's/(rows|columns) ([0-9]+)/\1=\2/g' -e 's/(^|[[:space:]])[a-z]+:([[:space:]]|$)/ /g' -e 's/;/ /g' "$1")
+}
+# sttydiff A B -- REPLY = none, or was[the fields only in A] now[the fields only in B], sorted
+sttydiff() {
+    local -A x y
+    local k o='' n=''
+    sttyset "$1" x; sttyset "$2" y
+    for k in "${!x[@]}"; do [[ -n ${y[$k]-} ]] || o+="$k"$'\n'; done
+    for k in "${!y[@]}"; do [[ -n ${x[$k]-} ]] || n+="$k"$'\n'; done
+    if [[ -z $o$n ]]; then REPLY=none; return; fi
+    o=$(printf '%s' "$o" | LC_ALL=C sort | tr '\n' ' '); n=$(printf '%s' "$n" | LC_ALL=C sort | tr '\n' ' ')
+    REPLY="was[${o% }] now[${n% }]"
+}
+# gdiff A B -- REPLY = same, or the `stty -g` fields (split on ':') that differ: i:a>b
+gdiff() {
+    local a b i o=''
+    local -a p q
+    a=$(< "$1"); b=$(< "$2")
+    if [[ $a == "$b" ]]; then REPLY=same; return; fi
+    IFS=: read -ra p <<< "$a"; IFS=: read -ra q <<< "$b"
+    for (( i = 0; i < ${#p[@]} || i < ${#q[@]}; i++ )); do
+        [[ ${p[i]-} == "${q[i]-}" ]] || o+=" $i:${p[i]-}>${q[i]-}"
+    done
+    REPLY="DIFF${o}"
+}
+p06() {
+    local P=$T/pty s t
+    if [[ ! -s $P/a.0 ]]; then echo "fm probe: 0-6 stty SKIP (no 0-4 run)"; return; fi
+    [[ -s $P/a.raw ]] && { sttydiff "$P/a.0" "$P/a.raw"; s=" raw: $REPLY"; }
+    for t in fg bg bgr; do
+        [[ -s $P/a.child.$t ]] || { s+=" | child.$t: none-captured"; continue; }
+        sttydiff "$P/a.0" "$P/a.child.$t"; s+=" | child.$t: $REPLY"
+        gdiff "$P/g.0" "$P/g.child.$t"; s+=" g=$REPLY"
+    done
+    if [[ -s $P/a.end ]]; then
+        sttydiff "$P/a.0" "$P/a.end"; s+=" | end: $REPLY"
+        gdiff "$P/g.0" "$P/g.end"; s+=" g=$REPLY"
+    else s+=" | end: none-captured"; fi
+    echo "fm probe: 0-6 stty (vs before initVideo)$s"
+}
+
 want 01 && section 0-1 p01
 want 02 && section 0-2 p02
 want 03 && section 0-3 p03
 want 04 && section 0-4 p04
+want 06 && section 0-6 p06
 exit 0
