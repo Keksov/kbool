@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# kfm — a two-panel file manager in bash on kbool's text UI (the command face
+# of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
+# with the names of their folders, the command line's prompt, the key bar;
+# Tab switches the panel, F10 or Alt+X quits, Ctrl+C is a key.
+#
+#     kfm                  # both panels in the current folder
+#     kfm DIR1 [DIR2]      # the left panel in DIR1, the right one in DIR2
+#
+# Status 0 quit, 255 bad options / a DIR that is not a folder / no terminal
+# / the key input ended (one line on stderr), 130 / 129 / 143 SIGINT / SIGHUP / SIGTERM
+# (the terminal restored). Nothing is installed: put kbool's bin/ on PATH or
+# call this file by its path; it finds kbool from its own location (a
+# symlink to it is followed), as fvdlg does.
+#
+# In order (bin/fvdlg's prologue, PLAN §4.5):
+#   1. the bash check in POSIX syntax (macOS's /bin/bash 3.2, or sh, may run
+#      this file: they get one line and 255, never a syntax error);
+#   2. kbool's root from this file's path (a symlink: one readlink fork);
+#      the file missing named (under kcl/: the submodule hint);
+#   3. --help / --version as the first argument: printed without the load
+#      (a failed write: printf's status);
+#   4. no terminal (FV_TTY, default /dev/tty, missing or does not open; TERM
+#      unset or dumb unless KFM_FORCE=1): 255 before the load — unless the
+#      line holds --fv-headless anywhere or FV_APP_HEADLESS=1 (the unit's
+#      parser decides those);
+#   5. source kbool.sh, kk.image --background fv.fm (a load image, kkore
+#      README "Images": a valid saved image is sourced; else the normal load
+#      and a short-lived detached writer for the next start; KBOOL_IMAGE=off:
+#      always the normal load), then fv.fm.main "$@", exit with its status.
+# No fork on steps 1-4 (readlink for a symlink only).
+
+# ---- 1. the bash-3.2-safe prologue: POSIX syntax only up to its end mark ----
+case ${BASH_VERSION-} in
+    '')
+        echo 'kfm: needs bash 5.1 or later (this shell is not bash)' >&2
+        exit 255 ;;
+    [1234].*|5.0*)
+        echo "kfm: needs bash 5.1 or later (this is ${BASH_VERSION%%(*})" >&2
+        exit 255 ;;
+esac
+case :${SHELLOPTS-}: in
+    *:posix:*)
+        echo 'kfm: bash in POSIX mode (sh, --posix, POSIXLY_CORRECT) is not supported; run it as bash' >&2
+        exit 255 ;;
+esac
+# ---- the end of the bash-3.2-safe prologue ----
+
+# ---- 2. the kbool root (fvdlg's rule: this file's folder's parent) ----
+__kfm_s=${BASH_SOURCE[0]}
+if [[ -L $__kfm_s ]]; then
+    __kfm_s=$(readlink -f -- "$__kfm_s" 2>/dev/null) || __kfm_s=${BASH_SOURCE[0]}   # fork: a symlink only
+fi
+if [[ $__kfm_s == */* ]]; then __kfm_r=${__kfm_s%/*}/..; else __kfm_r=..; fi
+for __kfm_a in kbool.sh kcl/fv.fm/fv.fm.sh; do
+    if [[ ! -f $__kfm_r/$__kfm_a ]]; then
+        __kfm_why=''
+        if [[ $__kfm_a == kcl/* ]]; then __kfm_why="; kcl/ is a git submodule: run git submodule update --init in $__kfm_r"; fi
+        printf 'kfm: cannot find kbool next to %s (no %s/%s%s)\n' "$__kfm_s" "$__kfm_r" "$__kfm_a" "$__kfm_why" >&2
+        exit 255
+    fi
+done
+
+# ---- 3. --help / --version first, no load (a failed write: printf's status) ----
+if [[ ${1-} == --version ]]; then printf '%s\n' 'kfm 0.1 (kbool fv.fm)'; exit; fi
+if [[ ${1-} == --help ]]; then
+    printf '%s\n' 'Usage: kfm [DIR1 [DIR2]]' \
+        '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE] [DIR1 [DIR2]]' \
+        'A two-panel file manager on the terminal (kbool fv.fm; work in progress).' \
+        'The left panel shows DIR1 (default: the current folder), the right one DIR2' \
+        '(default: DIR1).' \
+        '' \
+        '  Tab            the other panel' \
+        '  F10, Alt+X     quit' \
+        '  Ctrl+C         a key (it does not quit; kill -INT or -TERM does)' \
+        '' \
+        '  --fv-headless  no terminal (tests, CI): the screen in memory; --fv-size' \
+        '                 (80x24), the frames to --fv-out (/dev/null), the keys from' \
+        '                 --fv-keys (the bytes a terminal sends; /dev/null)' \
+        '  --             the end of the options' \
+        '' \
+        'The terminal: FV_TTY (default /dev/tty). TERM empty or dumb counts as no' \
+        'terminal unless KFM_FORCE=1.' \
+        'Status: 0 quit, 255 bad options, a DIR that is not a folder, no terminal,' \
+        'a running fv application or the end of the key input, 130 / 129 / 143' \
+        'SIGINT / SIGHUP / SIGTERM (the terminal restored).'
+    exit
+fi
+
+# ---- 4. no terminal (fvdlg's guard), before the load ----
+__kfm_hd=0
+for __kfm_a; do
+    if [[ $__kfm_a == --fv-headless ]]; then __kfm_hd=1; fi
+done
+if (( ! __kfm_hd )) && [[ ${FV_APP_HEADLESS-} != 1 ]]; then
+    __kfm_why=''
+    # (-e first: `<>` would create a missing path)
+    if [[ ! -e ${FV_TTY:-/dev/tty} ]] || ! { : <>"${FV_TTY:-/dev/tty}"; } 2>/dev/null; then
+        __kfm_why=${FV_TTY:-/dev/tty}
+    elif [[ -z ${TERM-} || $TERM == dumb ]] && [[ ${KFM_FORCE-} != 1 ]]; then
+        __kfm_why="TERM is ${TERM:-empty}; KFM_FORCE=1 overrides"
+    fi
+    if [[ -n $__kfm_why ]]; then printf 'kfm: no terminal (%s)\n' "$__kfm_why" >&2; exit 255; fi
+fi
+
+# ---- 5. the load and the call ----
+__kfm_k=$__kfm_r/kbool.sh
+unset __kfm_s __kfm_r __kfm_a __kfm_why __kfm_hd
+if ! source "$__kfm_k" || ! kk.image --background fv.fm; then
+    printf 'kfm: cannot load kbool fv.fm (%s)\n' "$__kfm_k" >&2
+    exit 255
+fi
+unset __kfm_k
+fv.fm.main "$@"
+exit
