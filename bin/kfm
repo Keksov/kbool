@@ -2,8 +2,9 @@
 # kfm — a two-panel file manager in bash on kbool's text UI (the command face
 # of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
 # (navigation, quick search, selection), the command line (commands run in
-# the active panel's folder), the key bar; Tab switches the panel, F10 or
-# Alt+X quits, Ctrl+C is a key (it clears the command line).
+# the active panel's folder), F3 / F4 / Shift+F4 (view, edit, a new file), the
+# key bar; Tab switches the panel, F10 or Alt+X quits, Ctrl+C is a key (it
+# clears the command line).
 #
 #     kfm                  # both panels in the current folder
 #     kfm DIR1 [DIR2]      # the left panel in DIR1, the right one in DIR2
@@ -73,6 +74,8 @@ if [[ ${1-} == --help ]]; then
         '(default: DIR1).' \
         '' \
         '  Tab            the other panel' \
+        '  F3, F4         view / edit the file ($PAGER or less, $VISUAL or $EDITOR or vi)' \
+        '  Shift+F4       a new file: its name, then the editor' \
         '  F10, Alt+X     quit' \
         '  Ctrl+C         clears the command line (it does not quit; kill -INT or -TERM does)' \
         '' \
