@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # kfm — a two-panel file manager in bash on kbool's text UI (the command face
 # of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
-# with the names of their folders, the command line's prompt, the key bar;
-# Tab switches the panel, F10 or Alt+X quits, Ctrl+C is a key.
+# (navigation, quick search, selection), the command line (commands run in
+# the active panel's folder), the key bar; Tab switches the panel, F10 or
+# Alt+X quits, Ctrl+C is a key (it clears the command line).
 #
 #     kfm                  # both panels in the current folder
 #     kfm DIR1 [DIR2]      # the left panel in DIR1, the right one in DIR2
+#     kfm --cwd-file FILE  # the active folder kept in FILE (the fm wrapper)
 #
 # Status 0 quit, 255 bad options / a DIR that is not a folder / no terminal
 # / the key input ended (one line on stderr), 130 / 129 / 143 SIGINT / SIGHUP / SIGTERM
@@ -64,7 +66,7 @@ done
 # ---- 3. --help / --version first, no load (a failed write: printf's status) ----
 if [[ ${1-} == --version ]]; then printf '%s\n' 'kfm 0.1 (kbool fv.fm)'; exit; fi
 if [[ ${1-} == --help ]]; then
-    printf '%s\n' 'Usage: kfm [DIR1 [DIR2]]' \
+    printf '%s\n' 'Usage: kfm [--cwd-file FILE] [DIR1 [DIR2]]' \
         '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE] [DIR1 [DIR2]]' \
         'A two-panel file manager on the terminal (kbool fv.fm; work in progress).' \
         'The left panel shows DIR1 (default: the current folder), the right one DIR2' \
@@ -72,11 +74,14 @@ if [[ ${1-} == --help ]]; then
         '' \
         '  Tab            the other panel' \
         '  F10, Alt+X     quit' \
-        '  Ctrl+C         a key (it does not quit; kill -INT or -TERM does)' \
+        '  Ctrl+C         clears the command line (it does not quit; kill -INT or -TERM does)' \
         '' \
         '  --fv-headless  no terminal (tests, CI): the screen in memory; --fv-size' \
         '                 (80x24), the frames to --fv-out (/dev/null), the keys from' \
         '                 --fv-keys (the bytes a terminal sends; /dev/null)' \
+        '  --cwd-file FILE  the active panel'"'"'s folder and a NUL into FILE whenever it' \
+        '                 changes (the shell function fm in kcl/fv.fm/examples/kfm.bash' \
+        '                 cd'"'"'s there after kfm ends)' \
         '  --             the end of the options' \
         '' \
         'The terminal: FV_TTY (default /dev/tty). TERM empty or dumb counts as no' \
