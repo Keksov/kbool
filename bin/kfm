@@ -3,7 +3,7 @@
 # of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
 # (navigation, quick search, selection), the command line (commands run in
 # the active panel's folder), F3 / F4 / Shift+F4 (view, edit, a new file),
-# F7 (mkdir), F8 (delete), the key bar; Tab switches the panel, F10 or
+# F5 (copy), F7 (mkdir), F8 (delete), the key bar; Tab switches the panel, F10 or
 # Alt+X quits, Ctrl+C is a key (it clears the command line).
 #
 #     kfm                  # both panels in the current folder
@@ -76,6 +76,8 @@ if [[ ${1-} == --help ]]; then
         '  Tab            the other panel' \
         '  F3, F4         view / edit the file ($PAGER or less, $VISUAL or $EDITOR or vi)' \
         '  Shift+F4       a new file: its name, then the editor' \
+        '  F5             copy the marked entries or the focused one; asks where (the other' \
+        '                 panel'"'"'s folder; one entry also to a new name); never overwrites' \
         '  F7             make a folder: its name (a/b/c makes the chain)' \
         '  F8             delete the marked entries or the focused one; asks first (No is' \
         '                 the default); a cancel keeps the rest, what is deleted is gone' \
@@ -93,7 +95,7 @@ if [[ ${1-} == --help ]]; then
         '' \
         'The terminal: FV_TTY (default /dev/tty). TERM empty or dumb counts as no' \
         'terminal unless KFM_FORCE=1.' \
-        'KFM_JAIL=DIR keeps every change (F7, F8) inside DIR, checked physically.' \
+        'KFM_JAIL=DIR keeps every change (F5, F7, F8) inside DIR, checked physically.' \
         'Status: 0 quit, 255 bad options, a DIR that is not a folder, no terminal,' \
         'a running fv application or the end of the key input, 130 / 129 / 143' \
         'SIGINT / SIGHUP / SIGTERM (the terminal restored).'
