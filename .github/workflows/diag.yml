@@ -46,3 +46,46 @@ jobs:
           export PATH="$PATH:/c/Windows/System32/WindowsPowerShell/v1.0"
           /usr/bin/bash .github/ci/strayhunt.sh 1
           true
+  readhang:
+    name: readhang ${{ matrix.rt }} ${{ matrix.n }}
+    runs-on: ${{ matrix.rt == 'linux' && 'ubuntu-latest' || 'windows-latest' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        rt: [git-bash, msys2, cygwin]
+        n: [1]
+        include:
+          - {rt: linux, n: 1}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: matrix.rt == 'git-bash'
+        shell: bash
+        run: |
+          "$(cygpath -u 'C:\Program Files\Git\usr\bin\bash.exe')" .github/ci/readhang.sh 120 8
+      - if: matrix.rt == 'linux'
+        run: bash .github/ci/readhang.sh 60 8
+      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
+        if: matrix.rt == 'msys2'
+        with:
+          msystem: MSYS
+          update: false
+          path-type: minimal
+      - if: matrix.rt == 'msys2'
+        shell: msys2 {0}
+        run: /usr/bin/bash .github/ci/readhang.sh 120 8
+      - uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18
+        id: cyg
+        if: matrix.rt == 'cygwin'
+        with:
+          packages: git
+          add-to-path: false
+      - if: matrix.rt == 'cygwin'
+        shell: bash
+        env:
+          CYGROOT: ${{ steps.cyg.outputs.root }}
+        run: |
+          C="$(cygpath -u "$CYGROOT")/bin/bash.exe"
+          PATH="$(dirname "$C")" "$C" .github/ci/readhang.sh 120 8
