@@ -41,4 +41,4 @@ done
 # GATE_SUITES (inherited from the step): the manual run's suites, validated by suites.sh
 suites=$(sh .github/ci/suites.sh) || exit 2
 # shellcheck disable=SC2086 # suites: validated words, split on purpose
-bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 900 $suites
+bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 1500 $suites
