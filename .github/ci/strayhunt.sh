@@ -3,6 +3,11 @@
 # test-file bash that is an orphan (ppid 1) for 20 s and more: which file it is
 # of, its state, its fds and who else has them, its cpu time twice.
 LOOPS=${1:-3}
+# the watchdog traces itself (this checkout only)
+export KDOG=/tmp/kdog; mkdir -p "$KDOG"
+f=kcl/fv.fm/fv.fm.sh
+awk '{ print } /^fv.fm._jdog\(\) \{$/ { d = 1 } d && /^    fv.video._fdclose$/ { print "    exec 9>>\"$KDOG/$BASHPID\"; BASH_XTRACEFD=9 PS4=\x27+$EPOCHREALTIME ${FUNCNAME[0]}:$LINENO \x27; set -x"; d = 0 }' "$f" > /tmp/unit.sh && cat /tmp/unit.sh > "$f"
+git -C kcl diff | grep '^[+]'
 OUT=$(mktemp -d)
 rd() { timeout 5 cat "$1" 2>&1 | tr '\0' '\n'; }
 dump() {
@@ -10,6 +15,7 @@ dump() {
     local -A fd=()
     echo "=== STRAY $p at $(date +%T) loop $(cat "$OUT/loop")"
     rd "/proc/$p/environ" | grep -E '^(KT_CLEAN_FILE|TMP|TESTS_|__KFM)' 
+    echo "-- the last of its trace:"; tail -n 60 "$KDOG/$p" 2>&1 | cut -c1-300
     echo "-- stat: $(rd /proc/$p/stat)"; rd "/proc/$p/status" | grep -E 'State|Sig|Shd'
     echo "-- cwd $(readlink /proc/$p/cwd) exe $(readlink /proc/$p/exe) winpid $(rd /proc/$p/winpid)"
     for q in /proc/"$p"/fd/*; do l=$(timeout 5 readlink "$q"); echo "   fd ${q##*/} -> $l"; if [[ $l == pipe:* ]]; then fd["$l"]=1; fi; done

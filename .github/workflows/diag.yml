@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         rt: [git-bash, msys2]
-        n: [1, 2, 3, 4]
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          "$(cygpath -u 'C:\Program Files\Git\usr\bin\bash.exe')" .github/ci/strayhunt.sh 3
+          "$(cygpath -u 'C:\Program Files\Git\usr\bin\bash.exe')" .github/ci/strayhunt.sh 1
           true
       - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e
         if: matrix.rt == 'msys2'
@@ -44,5 +44,5 @@ jobs:
         run: |
           set +e
           export PATH="$PATH:/c/Windows/System32/WindowsPowerShell/v1.0"
-          /usr/bin/bash .github/ci/strayhunt.sh 3
+          /usr/bin/bash .github/ci/strayhunt.sh 1
           true
