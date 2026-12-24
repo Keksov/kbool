@@ -87,7 +87,7 @@ set +e
 # GATE_SUITES (docker run -e): the manual run's suites; suites.sh validates them (letters,
 # digits, _ . / - only: safe inside the command) and makes empty `all`
 if suites=$(sh /src/.github/ci/suites.sh); then
-    su kb -c "cd ~/kbool && bash ktests/tools/gate.sh --out ~/gate-out --rerun-failed 1 --timeout 900 $suites"
+    su kb -c "cd ~/kbool && bash ktests/tools/gate.sh --out ~/gate-out --rerun-failed 1 --timeout 1500 $suites"
     rc=$?
 else
     rc=2

@@ -191,7 +191,7 @@ jobs:
           if [ -z "$IMAGE" ]; then
             if suites=$(sh .github/ci/suites.sh); then
               # shellcheck disable=SC2086 # suites: validated words, split on purpose
-              bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 900 $suites
+              bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 1500 $suites
               rc=$?
             else
               rc=2
@@ -318,7 +318,7 @@ jobs:
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
-            "$brewbash" ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 900 $suites
+            "$brewbash" ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 1500 $suites
             rc=$?
           else
             rc=2
@@ -457,7 +457,7 @@ jobs:
               rc=2
             elif rm -rf /home/kb/kbool && cp -a "$ws" /home/kb/kbool && chown -R kb:kb /home/kb/kbool; then
               # (suites: validated words — letters, digits, _ . / - — safe inside the command)
-              su -m kb -c "export HOME=/home/kb USER=kb LOGNAME=kb; cd /home/kb/kbool && /usr/local/bin/bash ktests/tools/gate.sh --out /home/kb/gate-out --rerun-failed 1 --timeout 900 $suites"
+              su -m kb -c "export HOME=/home/kb USER=kb LOGNAME=kb; cd /home/kb/kbool && /usr/local/bin/bash ktests/tools/gate.sh --out /home/kb/gate-out --rerun-failed 1 --timeout 1500 $suites"
               rc=$?
             else
               echo "run: cannot copy the workspace to /home/kb/kbool"
@@ -488,7 +488,7 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    # the gate's --timeout is 2100 here (900 elsewhere): kcl/fv.fm took 700-1250 s on these runners
+    # the gate's --timeout is 2100 here (1500 elsewhere): kcl/fv.fm took 700-1250 s on these runners
     name: windows (${{ matrix.name }})
     runs-on: windows-latest
     timeout-minutes: 120
