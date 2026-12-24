@@ -70,7 +70,8 @@ done
 if [[ ${1-} == --version ]]; then printf '%s\n' 'kfm 0.1 (kbool fv.fm)'; exit; fi
 if [[ ${1-} == --help ]]; then
     printf '%s\n' 'Usage: kfm [--cwd-file FILE] [DIR1 [DIR2]]' \
-        '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE] [DIR1 [DIR2]]' \
+        '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE]' \
+        '                         [--fv-times FILE] [DIR1 [DIR2]]' \
         'A two-panel file manager on the terminal (kbool fv.fm; work in progress).' \
         'The left panel shows DIR1, the right one DIR2 (default: DIR1). Without a DIR' \
         'both open in the folders of the last session (none kept: the current folder;' \
@@ -94,7 +95,8 @@ if [[ ${1-} == --help ]]; then
         '' \
         '  --fv-headless  no terminal (tests, CI): the screen in memory; --fv-size' \
         '                 (80x24), the frames to --fv-out (/dev/null), the keys from' \
-        '                 --fv-keys (the bytes a terminal sends; /dev/null)' \
+        '                 --fv-keys (the bytes a terminal sends; /dev/null); --fv-times:' \
+        '                 the times of the load, the first frame and the end' \
         '  --cwd-file FILE  the active panel'"'"'s folder and a NUL into FILE whenever it' \
         '                 changes (the shell function fm in kcl/fv.fm/examples/kfm.bash' \
         '                 cd'"'"'s there after kfm ends)' \
@@ -137,6 +139,7 @@ if ! source "$__kfm_k" || ! kk.image --background fv.fm; then
     printf 'kfm: cannot load kbool fv.fm (%s)\n' "$__kfm_k" >&2
     exit 255
 fi
+__KFM_T_LOADED=$EPOCHREALTIME   # the mark `loaded` of --fv-times (fv.fm writes it)
 unset __kfm_k
 fv.fm.main "$@"
 exit

@@ -4,7 +4,8 @@ Measures what one kklass method call costs (plain function, 1 and 14 fields,
 a long body, `inherited`, a nested call, a property read, `new` + `delete`),
 whether a long process slows down (the drift cases), and what the screen
 actions of a kcl `fv` TUI cost (the fv suite: the screen buffer; the fvviews
-suite: the application, inside `app.Run`). Every measurement runs in a
+suite: the application, inside `app.Run`; the kfm suite: the file manager
+kfm). Every measurement runs in a
 fresh bash process; several kbool trees ("sides") can be measured side by side,
 with rounds interleaved over the sides so that machine noise hits all of them
 alike.
@@ -17,7 +18,8 @@ alike.
 | `imgcases.sh ROOT CASE [N]` | one image case (kkore's `kk.image`, ROOT's `kcl/fv.dlg`): starts in fresh processes; prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `fvservecases.sh ROOT CASE [N]` | one fvserve case (ROOT's `bin/fvserve`, headless, as a coprocess); prints `LABEL MICROSECONDS` lines and `# note` lines |
 | `tpipecases.sh ROOT CASE [N]` | one tpipe case (ROOT's `kcl/tpipe`): microseconds per record of one sink or a bare read loop over a fixed producer; prints `LABEL MICROSECONDS` lines and `# note` lines (locale, bash, whether the `LC_ALL=C` prefix path is taken) |
-| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe`; a Markdown report |
+| `kfmcases.sh ROOT CASE [N]` | one kfm case (ROOT's `bin/kfm`, `kcl/fv.fm`): spawned starts, or keys inside the running kfm in this process; prints `LABEL MICROSECONDS` lines and `# note` lines |
+| `bench.sh [opts] NAME=ROOT... -- SUITE...` | the driver: suites `call`, `drift`, `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe`, `kfm`; a Markdown report |
 | `prepare.sh DEST SPEC...` | builds sides: kbool copies with kklass, kcl and/or kkore at a ref (`pointer` = as checked out), optionally patched from `variants/` |
 | `ci.conf` | what `.github/workflows/bench.yml` runs on a push to the `perf` branch |
 
@@ -31,7 +33,8 @@ bash tools/bench/bench.sh old=/tmp/sides/old cur=/tmp/sides/cur -- call
 
 `--n N` sets the calls (call, drift), actions (fv, fvviews), records (tpipe) or starts (image) per
 measurement; without it call and drift take 2000, fv and fvviews 10, tpipe 20000, image 5
-(fvdlg: 5 starts; fvserve: 20 round trips per latency row).
+(fvdlg: 5 starts; fvserve: 20 round trips per latency row; kfm: 10 keys or paints, half
+as many starts).
 
 ## Sides: `prepare.sh` specs
 
@@ -453,11 +456,72 @@ bash tools/bench/bench.sh --rounds 3 --n 5000 old=/tmp/sides/old cur=/tmp/sides/
 bash tools/bench/tpipecases.sh . tp-each 5000                          # one case
 ```
 
+## The kfm suite
+
+The file manager `bin/kfm` (kcl `fv.fm`), the numbers for its targets (kcl
+`docs/dev/fm/PLAN.md` §9). Pin kcl in `SIDES` (`old=kcl@<full sha> cur=pointer`).
+`kfmcases.sh` measures the real kfm — its unit, its two panels, its painter —
+headless (`--fv-headless`), 80x24 unless a row says otherwise. The starts are
+spawned commands; every other case runs `fv.fm.main` in its own fresh process
+(`KBOOL_IMAGE=off`), takes over where kfm starts its application's `Run` and
+calls that `Run` once per measurement with the keys in a file: one action = the
+Run with N keys minus the least of three Runs with only the quit key (F10), over
+N.
+
+| row | what is timed (ms) |
+|---|---|
+| `fm.start.frame`, `fm.start`, `fm.start.loaded` | launch of `bin/kfm` on two folders of 40 files, through a valid load image, to the first event read (both panels painted), to its exit after F10, to the unit loaded (`--fv-times`) |
+| `fm.start.plain.frame`, `.plain`, `.plain.loaded` | the same with `KBOOL_IMAGE=off` |
+| `fm.start.bash` | a bare `bash empty.sh`, launch to its own mark |
+| `fm.paint`, `fm.paint.200x50` | the first paint, two panels of 100 files (as fvviews' `W.paint`) |
+| `fm.down`, `fm.scroll` | Down inside the page; Down on the bottom row (a row never shown before) |
+| `fm.pgdn.ascii`, `.cyr`, `.cjk` | PgDn, every page never shown before |
+| `fm.tab`, `fm.ins` | Tab to the other panel; Ins (mark, one down) |
+| `fm.open.1k`, `.10k`, `.100k` | Enter on a folder of that many files to the painted panel; 100k: Linux only, empty files, one open per side and run (round 1) |
+| `fm.sort.size.10k` | the order by size in the panel of 10,000 files. kfm has no key of its own for it, only its menu: F9 Down s minus F9 Down Esc |
+| `fm.copy.1k`, `.10k` | F5, Enter on a folder of 10 x 100 (100 x 100) files of 0-1023 bytes, to the panels read again; not 10k on the Windows runtimes |
+| `fm.copy.1k.cp`, `.10k.cp` | `cp -r` of the same folder, the mean of one before kfm's copy and one after it |
+| `fm.idle.cpu` | kfm's own CPU time (`times`) per 10 s without a key |
+
+The derived rows: the first frame minus the bare bash (kfm's own cost), the start
+through the image over the plain one, the first frame minus fvdlg's
+`dlg1.proc.msgbox.image.lazy.frame` when the `fvdlg` suite ran too, the copy
+minus `cp -r` (ms) and over it, the idle CPU over fvserve's `srv.idle.cpu` when
+that suite ran.
+
+After every timed Run the case checks kfm's state (folder, focus, top row, marks,
+order; a copy's files: count, sample contents, nothing left beside it) and the
+screen as it was sent (every name of the page in its row), and a key row runs
+once untimed first, counting a screen update for every key. What it timed did
+not happen, a message box opened, something came on stderr: no rows, a message,
+rc 3 (a `!!` line in the report). A side without kfm, or with one too old for a
+case: `-` and a note.
+
+What the numbers do not contain: keys in a file leave no pause, so the idle work
+after a window switch is not in `fm.tab`; the copies and the idle row read their
+keys from a FIFO kfm waits on, with timed reads as at a terminal, but it is no
+terminal; folders are opened right after they were made (a warm file cache); on
+Windows `times` counts whole clock ticks, so `fm.idle.cpu` is coarse there.
+There is no `fm.shellout` row: headless, kfm runs the command without handing the
+terminal over (`fv.app.dosShell` skips `doneVideo` / `initVideo`), and that
+hand-over is the cost; it needs a pseudo-terminal.
+
+`KFM_SETTINGS` is empty in every start and the images live in the run's temp
+folder: the user's settings and image cache are never touched. `--n N` = keys and
+paints per measurement (default 10), (N + 1) / 2 starts; the folders and copies do
+not depend on it. The first start of a side writes the load image in the
+background and waits for it.
+
+```bash
+bash tools/bench/bench.sh --rounds 3 cur=. -- fvdlg fvserve kfm
+bash tools/bench/kfmcases.sh . fm-keys 10                              # one case
+```
+
 ## CI
 
 On GitHub, `bench.yml` runs the same on Linux (host and containers, bash 5.1 to
 5.3, musl and glibc), macOS and Windows (Git-bash, MSYS2, Cygwin). `ci.conf`
-holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image`, `fvdlg`, `fvserve` and `tpipe`; for kcl
+holds the default sides and suites (`SUITES` may include `fv`, `fvviews`, `image`, `fvdlg`, `fvserve`, `tpipe` and `kfm`; for kcl
 comparisons pin kcl in `SIDES`, e.g. `main=kcl@main cur=pointer`, for the image suite
 kkore, e.g. `i3=kkore@<full sha> cur=pointer`); a manual run
 overrides them with its inputs. Runner timings vary by 10–30% between machines:
