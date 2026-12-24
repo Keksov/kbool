@@ -3,10 +3,12 @@
 # of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
 # (navigation, quick search, selection), the command line (commands run in
 # the active panel's folder), F3 / F4 / Shift+F4 (view, edit, a new file),
-# F5 (copy), F6 / Shift+F6 (move, rename), F7 (mkdir), F8 (delete), the key bar; Tab switches the panel, F10 or
-# Alt+X quits, Ctrl+C is a key (it clears the command line).
+# F5 (copy), F6 / Shift+F6 (move, rename), F7 (mkdir), F8 (delete), the key bar,
+# F9 (the menu), F1 (the keys), the panels' settings kept (KFM_SETTINGS); Tab
+# switches the panel, F10 or Alt+X quits, Ctrl+C is a key (it clears the command
+# line).
 #
-#     kfm                  # both panels in the current folder
+#     kfm                  # both panels in the last session's folders
 #     kfm DIR1 [DIR2]      # the left panel in DIR1, the right one in DIR2
 #     kfm --cwd-file FILE  # the active folder kept in FILE (the fm wrapper)
 #
@@ -70,10 +72,13 @@ if [[ ${1-} == --help ]]; then
     printf '%s\n' 'Usage: kfm [--cwd-file FILE] [DIR1 [DIR2]]' \
         '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE] [DIR1 [DIR2]]' \
         'A two-panel file manager on the terminal (kbool fv.fm; work in progress).' \
-        'The left panel shows DIR1 (default: the current folder), the right one DIR2' \
-        '(default: DIR1).' \
+        'The left panel shows DIR1, the right one DIR2 (default: DIR1). Without a DIR' \
+        'both open in the folders of the last session (none kept: the current folder;' \
+        'kfm . always the current one).' \
         '' \
         '  Tab            the other panel' \
+        '  F1             the list of all keys' \
+        '  F9             the menu (the panels'"'"' settings are there)' \
         '  F3, F4         view / edit the file ($PAGER or less, $VISUAL or $EDITOR or vi)' \
         '  Shift+F4       a new file: its name, then the editor' \
         '  F5             copy the marked entries or the focused one; asks where (the other' \
@@ -98,6 +103,11 @@ if [[ ${1-} == --help ]]; then
         'The terminal: FV_TTY (default /dev/tty). TERM empty or dumb counts as no' \
         'terminal unless KFM_FORCE=1.' \
         'KFM_JAIL=DIR keeps every change (F5 - F8) inside DIR, checked physically.' \
+        'The panels'"'"' settings and last folders are kept in' \
+        '$XDG_CONFIG_HOME/kfm/settings, else $HOME/.config/kfm/settings;' \
+        'KFM_SETTINGS=FILE names another file, empty turns this off (headless: off' \
+        'without it). A kept folder on a network drive that does not answer can delay' \
+        'the start; kfm . does not look at it.' \
         'Status: 0 quit, 255 bad options, a DIR that is not a folder, no terminal,' \
         'a running fv application or the end of the key input, 130 / 129 / 143' \
         'SIGINT / SIGHUP / SIGTERM (the terminal restored).'
