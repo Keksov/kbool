@@ -82,8 +82,9 @@
 #                     headless): fm.start(.frame, .loaded) through its load
 #                     image, fm.start.plain* without it, fm.start.bash; inside
 #                     kfm fm.paint(.200x50), fm.down, fm.scroll, fm.pgdn.*,
-#                     fm.tab, fm.ins, fm.open.1k / .10k / .100k (Linux only, in
-#                     the first round only), fm.sort.size.10k, fm.copy.1k / .10k
+#                     fm.tab, fm.ins, fm.open.1k / .10k (.first: the first open),
+#                     fm.open.100k (.esc: an Esc meanwhile; Linux only, in the
+#                     first round only), fm.sort.size.10k, fm.copy.1k / .10k
 #                     with `cp -r` beside them (.cp), fm.idle.cpu (CPU per 10 s
 #                     without a key); then the derived rows (kfm's own start
 #                     over a bare bash, image / plain, copy against cp, and

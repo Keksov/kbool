@@ -488,7 +488,7 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    # the gate's --timeout is 1500 here (900 elsewhere): kcl/fv.fm took 520-880 s on these runners
+    # the gate's --timeout is 2100 here (900 elsewhere): kcl/fv.fm took 700-1250 s on these runners
     name: windows (${{ matrix.name }})
     runs-on: windows-latest
     timeout-minutes: 120
@@ -595,7 +595,7 @@ jobs:
           "$KCL_NC" -h 2>&1 | sed -n 1p
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
-            "$GBASH" ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 1500 $suites
+            "$GBASH" ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
             rc=$?
           else
             rc=2
@@ -626,7 +626,7 @@ jobs:
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
-            /usr/bin/bash ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 1500 $suites
+            /usr/bin/bash ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
             rc=$?
           else
             rc=2

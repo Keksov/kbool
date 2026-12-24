@@ -473,14 +473,17 @@ N.
 | `fm.start.frame`, `fm.start`, `fm.start.loaded` | launch of `bin/kfm` on two folders of 40 files, through a valid load image, to the first event read (both panels painted), to its exit after F10, to the unit loaded (`--fv-times`) |
 | `fm.start.plain.frame`, `.plain`, `.plain.loaded` | the same with `KBOOL_IMAGE=off` |
 | `fm.start.bash` | a bare `bash empty.sh`, launch to its own mark |
-| `fm.paint`, `fm.paint.200x50` | the first paint, two panels of 100 files (as fvviews' `W.paint`) |
+| `fm.paint`, `fm.paint.200x50` | the first paint, two panels of 100 files (as fvviews' `W.paint`): a repaint in a warm process, fv.video's caches filled; a process's very first paint costs about a tenth more |
 | `fm.down`, `fm.scroll` | Down inside the page; Down on the bottom row (a row never shown before) |
 | `fm.pgdn.ascii`, `.cyr`, `.cjk` | PgDn, every page never shown before |
 | `fm.tab`, `fm.ins` | Tab to the other panel; Ins (mark, one down) |
-| `fm.open.1k`, `.10k`, `.100k` | Enter on a folder of that many files to the painted panel; 100k: Linux only, empty files, one open per side and run (round 1) |
+| `fm.open.1k.first`, `.10k.first` | Enter on a folder of that many files, just made and never opened, to the painted panel: what one meets after unpacking an archive |
+| `fm.open.1k`, `.10k` | the same folder again, the mean of 3 opens |
+| `fm.open.100k` | one open per side and run (round 1), a first one: to compare with the `.first` rows; Linux only, empty files |
+| `fm.open.100k.esc` | a second open, with an Esc typed as the read reaches its middle: from the Esc to the part read shown and the next key asked for. kfm looks for a key only between two slices (2,000 entries) of the read, never while it sorts: the row holds the rest of a slice and the sorting and painting of half the folder |
 | `fm.sort.size.10k` | the order by size in the panel of 10,000 files. kfm has no key of its own for it, only its menu: F9 Down s minus F9 Down Esc |
 | `fm.copy.1k`, `.10k` | F5, Enter on a folder of 10 x 100 (100 x 100) files of 0-1023 bytes, to the panels read again; not 10k on the Windows runtimes |
-| `fm.copy.1k.cp`, `.10k.cp` | `cp -r` of the same folder, the mean of one before kfm's copy and one after it |
+| `fm.copy.1k.cp`, `.10k.cp` | `cp -r` of the same folder, the mean of one before kfm's copy and one after it; an untimed `cp -r` comes first, so that all three read files that were read before |
 | `fm.idle.cpu` | kfm's own CPU time (`times`) per 10 s without a key |
 
 The derived rows: the first frame minus the bare bash (kfm's own cost), the start
@@ -490,17 +493,21 @@ minus `cp -r` (ms) and over it, the idle CPU over fvserve's `srv.idle.cpu` when
 that suite ran.
 
 After every timed Run the case checks kfm's state (folder, focus, top row, marks,
-order; a copy's files: count, sample contents, nothing left beside it) and the
-screen as it was sent (every name of the page in its row), and a key row runs
-once untimed first, counting a screen update for every key. What it timed did
-not happen, a message box opened, something came on stderr: no rows, a message,
-rc 3 (a `!!` line in the report). A side without kfm, or with one too old for a
+order; a copy's files: count, every size, sample contents, nothing left beside it) and
+the screen as it was sent (every name of the page in its row). A key row runs
+once untimed first: each time kfm asks for the next key, an update that changed
+the screen was sent since the key before and no drawn row is still unsent. What
+it timed did not happen, a time came out below that of a Run without the action,
+a message box opened, something came on stderr: no rows, a message, rc 3 (a `!!` line in the report). A side without kfm, or with one too old for a
 case: `-` and a note.
 
 What the numbers do not contain: keys in a file leave no pause, so the idle work
 after a window switch is not in `fm.tab`; the copies and the idle row read their
 keys from a FIFO kfm waits on, with timed reads as at a terminal, but it is no
-terminal; folders are opened right after they were made (a warm file cache); on
+terminal; `fm.start*` have no terminal to set up and read no settings; the files
+were made moments before, so the disk itself is not in the numbers, but the
+first look at each file is (on Windows several times the price of the next): it
+stands in the `.first` rows, `fm.open.1k` / `.10k` and the copies come after it; on
 Windows `times` counts whole clock ticks, so `fm.idle.cpu` is coarse there.
 There is no `fm.shellout` row: headless, kfm runs the command without handing the
 terminal over (`fv.app.dosShell` skips `doneVideo` / `initVideo`), and that

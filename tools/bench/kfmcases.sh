@@ -17,9 +17,10 @@
 # WHAT IS CHECKED. After every timed Run the case looks at kfm's own state (the
 # folder, the focus, the top row, the marks, the order) and at the screen as it
 # was sent (fv.video's copy of what the terminal shows: every name of the page
-# in its row); key rows also run once untimed first, counting the screen updates
-# (one a key at least). A key file that ends before F10 was taken, a message box
-# or anything on stderr is a failure too. A failure: no rows of the case, a
+# in its row); key rows also run once untimed first: each time kfm asks for
+# the next key, something was sent since the key before, and nothing drawn is
+# still unsent. A key file that ends before F10 was taken, a message box
+# or anything on stderr is a failure too, and so is a mean below 0. A failure: no rows of the case, a
 # message, rc 3.
 #
 # CASE (80x24 unless named):
@@ -33,11 +34,16 @@
 #                 with KBOOL_IMAGE=off; fm.start.bash: a fresh `bash empty.sh`
 #                 (the script's own mark). Interleaved, (N + 1) / 2 starts each.
 #                 The images live under $IMGBENCH_TMP (bench.sh's: one folder
-#                 per side) or a temp folder of its own
+#                 per side) or a temp folder of its own. Not in these rows:
+#                 the terminal's set-up (headless) and the reading of the
+#                 settings (none are)
 #   fm-paint-80   fm.paint         the first paint of two panels of 100 files
 #   fm-paint-200  fm.paint.200x50  (as fvviews' W.paint: before each Run,
 #                 untimed, the application's InitScreen and its "not shown yet"
-#                 state; also the panels' texts of size, date and name emptied)
+#                 state; also the panels' texts of size, date and name emptied).
+#                                  A repaint in a warm process: fv.video's own
+#                                  caches (colours, rows) stay filled, a
+#                                  process's very first paint costs more
 #   fm-keys       fm.down          Down inside the page
 #                 fm.scroll        Down on the bottom row, a row never shown before
 #                 fm.pgdn.ascii, fm.pgdn.cyr, fm.pgdn.cjk
@@ -48,14 +54,27 @@
 #                 fm.ins           Ins: the row marked, the focus one down
 #   fm-open       fm.open.1k, fm.open.10k
 #                                  Enter on a folder of that many files -> the
-#                                  panel painted (1k: up to 3 opens, 10k: one)
+#                                  panel painted: the mean of 3 opens after
+#                 fm.open.1k.first, fm.open.10k.first
+#                                  the first open since the files were made
+#                                  (on Windows the first stat of a file is far
+#                                  slower than the next)
 #                 fm.sort.size.10k the order by size, in that panel. kfm has no
 #                                  key of its own for it: F9 Down s (the menu)
 #                                  minus F9 Down Esc
-#   fm-open-100k  fm.open.100k     one open, Linux only; empty files
+#   fm-open-100k  fm.open.100k     one open, the first one; Linux only, empty files
+#                 fm.open.100k.esc a second open, an Esc typed as the read
+#                                  comes to the slice in the middle (2,000
+#                                  entries a slice) -> kfm shows the part it has
+#                                  and asks for the next key. kfm looks for a
+#                                  key between two slices of the read only: the
+#                                  row holds the rest of that slice and the
+#                                  sorting and painting of the half read
 #   fm-copy-1k    fm.copy.1k       F5, Enter on a folder of 10 x 100 files of
 #                                  0-1023 bytes -> the copy done and the panels
-#                                  read again
+#                                  read again (one `cp -r` of it, in no row,
+#                                  comes first: every copy timed reads files
+#                                  that were read before)
 #                 fm.copy.1k.cp    `cp -r` of the same folder: the mean of one
 #                                  before kfm's and one after it
 #   fm-copy-10k   fm.copy.10k, .cp the same with 100 x 100 files; not on the
@@ -98,7 +117,7 @@ case $CASE in
     fm-open-100k)
         [[ $OSTYPE == linux* ]] || { echo "# fm.open.100k: measured on Linux only"; exit 0; } ;;
     fm-copy-10k)
-        (( ! KB_WIN )) || { echo "# fm.copy.10k: not measured on the Windows runtimes (the fixture, three copies and their removal are 40,000 files; fm.copy.1k is)"; exit 0; } ;;
+        (( ! KB_WIN )) || { echo "# fm.copy.10k: not measured on the Windows runtimes (the fixture, four copies and their removal are 50,000 files; fm.copy.1k is)"; exit 0; } ;;
 esac
 
 ROOT=$(cd "$ROOT" && pwd) || exit 2
@@ -113,15 +132,38 @@ fi
 
 # ---- the temp folder, failures, rows ---------------------------------------------
 KB_T=$(mktemp -d "${TMPDIR:-/tmp}/kfmbench.XXXXXX") || exit 2
-KB_PID=$BASHPID KB_SLP='' KB_ROWS=()
-# cleanup -- in this process only (a subshell inherits the function): the idle
-# case's sleeper stopped, the temp folder removed
+KB_PID=$BASHPID KB_SLP='' KB_IMG='' KB_ROWS=()
+# kb_bgstop -- the background image writers this script's starts left in KB_IMG
+# (fm-start's image folder, only its own: a marker NAME.bg each) stopped: TERM,
+# then KILL, to the process group and the pid (fvdlgcases.sh's rule)
+kb_bgstop() {
+    local f t o p g q i
+    [[ -n $KB_IMG ]] || return 0
+    for f in "$KB_IMG"/*.bg; do
+        [[ -e $f ]] || continue
+        { IFS=' ' read -r t o p g q < "$f"; } 2>/dev/null || continue
+        [[ -n $p && $p != *[!0-9]* ]] || continue
+        [[ -n $q && $q != *[!0-9]* && $q != 0 ]] && kill -TERM -- "-$q" 2>/dev/null
+        kill -TERM "$p" 2>/dev/null
+        sleep 1
+        [[ -n $q && $q != *[!0-9]* && $q != 0 ]] && kill -KILL -- "-$q" 2>/dev/null
+        kill -KILL "$p" 2>/dev/null
+        # (until they are gone, at most 5 s: one still dying may make a file)
+        for (( i = 0; i < 50; i++ )); do
+            kill -0 "$p" 2>/dev/null || { [[ -n $q && $q != *[!0-9]* && $q != 0 ]] && kill -0 -- "-$q" 2>/dev/null; } || break
+            sleep 0.1
+        done
+    done
+}
+# cleanup -- in this process only (a subshell inherits the function): a writer
+# still at work and the idle case's timer stopped, the temp folder removed
 cleanup() {
     [[ $BASHPID == "$KB_PID" ]] || return 0
+    kb_bgstop
     if [[ -n $KB_SLP ]]; then kill "$KB_SLP" 2>/dev/null; wait "$KB_SLP" 2>/dev/null; KB_SLP=''; fi
     [[ -n $KB_T ]] || return 0
     chmod -R u+rwx "$KB_T" 2>/dev/null
-    rm -rf -- "$KB_T"
+    rm -rf -- "$KB_T" 2>/dev/null || { sleep 1; rm -rf -- "$KB_T"; }
     KB_T=''
 }
 trap cleanup EXIT
@@ -143,10 +185,11 @@ kb_die() {
     cleanup
     exit 3
 }
-# kb_row LABEL TOTAL-US COUNT -- a row, printed at the end (kb_done); a mean below 0 is 0.0
+# kb_row LABEL TOTAL-US COUNT -- a row, printed at the end (kb_done). A total below 0
+# (less than the Run without the action) is no measurement
 kb_row() {
     local d=$(( $2 * 10 / $3 )) r
-    (( d > 0 )) || d=0
+    (( $2 >= 0 )) || kb_die "$1: the time is below that of a Run without it ($2 us)"
     printf -v r '%s %d.%d' "$1" $(( d / 10 )) $(( d % 10 ))
     KB_ROWS+=("$r")
 }
@@ -181,6 +224,7 @@ if [[ $CASE == fm-start ]]; then
     D=$KB_T/img
     if [[ -n ${IMGBENCH_TMP-} && -d ${IMGBENCH_TMP-} ]]; then D=$IMGBENCH_TMP/kfm.$side; fi
     mkdir -p "$D" || exit 2
+    KB_IMG=$D
     TIMES=0
     grep -q -e '--fv-times' "$ROOT/kcl/fv.fm/fv.fm.sh" && TIMES=1
     (( TIMES )) || echo "# this fv.fm has no --fv-times: no .frame / .loaded rows"
@@ -232,25 +276,16 @@ if [[ $CASE == fm-start ]]; then
         for f in "$D"/*.img; do [[ -f $f ]] || continue; { IFS= read -r l; IFS= read -r l; } < "$f"; REPLY+="$l|"; done
     }
     # bgwait S -> rc 0 when no background writer's marker is left (polled every
-    # 0.2 s, at most S s); else the writer is stopped, rc 1 (fvdlgcases.sh's rule)
+    # 0.2 s, at most S s); else the writer is stopped, rc 1
     bgwait() {
-        local n=$(( $1 * 5 )) f t o p g q any
+        local n=$(( $1 * 5 )) f any
         while (( n-- > 0 )); do
             any=0
             for f in "$D"/*.bg; do [[ -e $f ]] && any=1; done
             (( any )) || return 0
             sleep 0.2
         done
-        for f in "$D"/*.bg; do
-            [[ -e $f ]] || continue
-            { IFS=' ' read -r t o p g q < "$f"; } 2>/dev/null || continue
-            [[ -n $p && $p != *[!0-9]* ]] || continue
-            [[ -n $q && $q != *[!0-9]* && $q != 0 ]] && kill -TERM -- "-$q" 2>/dev/null
-            kill -TERM "$p" 2>/dev/null
-            sleep 1
-            [[ -n $q && $q != *[!0-9]* && $q != 0 ]] && kill -KILL -- "-$q" 2>/dev/null
-            kill -KILL "$p" 2>/dev/null
-        done
+        kb_bgstop
         return 1
     }
     # a miss starts the image's writer in the background; it gets 600 s (kimgbg's
@@ -305,13 +340,14 @@ export KBOOL_IMAGE=off
 source "$ROOT/kbool.sh" || exit 2
 kk.uses fv.fm || exit 2
 for f in fv.fm.main fv.fm._load fv.fm._push fv.fm._pull fv.fm._act fv.fm._markAll fv.fm._msg fv.fm._copy fv.fm._cfDlg fv.fm._edlg \
-    fv.fm._appIdle fv.fm._kmap fv.views._virt fv.views._showNow fv.views._flush fv.keyboard.flush; do
+    fv.fm._appIdle fv.fm._kmap fv.fm._go tdirectory.entriesStat \
+    fv.views._virt fv.views._showNow fv.video.updateScreen fv.drivers.getEvent fv.keyboard.flush; do
     declare -F "$f" >/dev/null || { echo "# note: no $f in this kcl (an older kfm): $CASE not measured"; exit 0; }
 done
 K_F10=$'\e[21~' K_F9=$'\e[20~' K_F5=$'\e[15~' K_ESC=$'\e[27u' K_DOWN=$'\e[B' K_PGDN=$'\e[6~' K_INS=$'\e[2~'
 
 # kb_run KEYS [FD] -- one Run of kfm's application over KEYS + F10; T its
-# microseconds. With FD the keys are written into that FIFO instead of the file
+# microseconds, KB_END its end. With FD the keys are written into that FIFO instead of the file
 # (F10 only when KEYS is F10 itself)
 kb_run() {
     local t0 fd=${2-}
@@ -321,7 +357,7 @@ kb_run() {
     fv.keyboard.flush
     kb_now; t0=$REPLY
     fv.views._virt "$__FV_FM_APP" Run
-    kb_now; T=$(( REPLY - t0 ))
+    kb_now; KB_END=$REPLY T=$(( REPLY - t0 ))
     if [[ -z ${2-} ]]; then exec {KB_KFD}<&-; fi
     (( ! ${__FV_VW_EOF:-0} )) || kb_die 'the keys ended before kfm took F10'
 }
@@ -391,24 +427,56 @@ kb_bar() {
     done
     [[ -n $f && $f != "$g" ]]
 }
+# kb_watch KEYS -- an untimed kb_run that looks at each read of an event
+# (fv.drivers.getEvent). KB_SHOWN = the reads before which a screen update sent
+# something since the read before (fv.video.updateScreen, counted when a row it
+# has to look at, __FV_VS_DX1, came out with another text or colour in the copy
+# of what the terminal shows); KB_HELD = the rows drawn but not sent at a read
+kb_watch() {
+    local us ge
+    us=$(declare -f fv.video.updateScreen) ge=$(declare -f fv.drivers.getEvent)
+    eval "kb_o_$us"
+    eval "kb_o_$ge"
+    KB_SENT=0 KB_SHOWN=0 KB_HELD=0 KB_READS=0
+    fv.video.updateScreen() {
+        local kb_y kb_r=0 kb_c=0
+        local -a kb_ys=() kb_t=()
+        kb_ys=("${!__FV_VS_DX1[@]}")
+        for kb_y in ${kb_ys[@]+"${kb_ys[@]}"}; do kb_t[kb_y]=${__FV_VS_OCH[kb_y]-}$'\x02'${__FV_VS_OAT[kb_y]-}; done
+        kb_o_fv.video.updateScreen "$@" || kb_r=$?
+        for kb_y in ${kb_ys[@]+"${kb_ys[@]}"}; do
+            if [[ ${kb_t[kb_y]} != "${__FV_VS_OCH[kb_y]-}"$'\x02'"${__FV_VS_OAT[kb_y]-}" ]]; then kb_c=1; break; fi
+        done
+        KB_SENT=$(( KB_SENT + kb_c ))
+        return "$kb_r"
+    }
+    fv.drivers.getEvent() {
+        local kb_y
+        for kb_y in "${!__FV_VS_DX1[@]}"; do
+            if [[ ${__FV_VS_CH[kb_y]} != "${__FV_VS_OCH[kb_y]-}" || ${__FV_VS_AT[kb_y]} != "${__FV_VS_OAT[kb_y]-}" ]]; then KB_HELD=$(( KB_HELD + 1 )); fi
+        done
+        if (( KB_READS++ && KB_SENT )); then KB_SHOWN=$(( KB_SHOWN + 1 )); fi
+        KB_SENT=0
+        kb_o_fv.drivers.getEvent "$@"
+    }
+    kb_run "$1"
+    eval "$us"
+    eval "$ge"
+    unset -f kb_o_fv.video.updateScreen kb_o_fv.drivers.getEvent
+}
 # kb_act LABEL SETUP KEY PER-RUN CHECK -- N times KEY in kfm, at most PER-RUN in
 # one Run. SETUP (untimed) before every Run, `CHECK COUNT` after it. One untimed
-# Run first: a screen update for every key
+# Run first (kb_watch): every key's change was sent before the next key was read
 kb_act() {
-    local label=$1 setup=$2 key=$3 per=$4 check=$5 left=$N u i ks sum=0 src
+    local label=$1 setup=$2 key=$3 per=$4 check=$5 left=$N u i ks sum=0
     B=0
     kb_base "$setup"
     u=$(( N < per ? N : per )) ks=''
     for (( i = 0; i < u; i++ )); do ks+=$key; done
     "$setup"
-    src=$(declare -f fv.views._flush)
-    eval "kb_o_$src"
-    KB_FL=0
-    fv.views._flush() { KB_FL=$(( KB_FL + 1 )); kb_o_fv.views._flush "$@"; }
-    kb_run "$ks"
-    eval "$src"
-    unset -f kb_o_fv.views._flush
-    (( KB_FL >= u )) || kb_die "$label: $u keys, only $KB_FL screen updates"
+    kb_watch "$ks"
+    (( ! KB_HELD )) || kb_die "$label: kfm read a key with $KB_HELD changed rows not sent"
+    (( KB_SHOWN >= u )) || kb_die "$label: $u keys, the screen sent anew after $KB_SHOWN of them"
     "$check" "$u" || kb_die "$label: $u keys did not do it ($KB_WHY)"
     while (( left > 0 )); do
         u=$(( left < per ? left : per )) ks=''
@@ -441,22 +509,64 @@ c_ins() {
     [[ $REPLY == "$(( 1 + $1 )) 0" && ${__FV_FM_MCN[0]} == "$1" && -n ${__FMFV_0_marks[$KB_FIRST]+x} ]] && kb_seen 0
 }
 
-# kb_open LABEL NAME COUNT TIMES -- Enter on the folder NAME of KB_T/tree, TIMES times
+# kb_opened LABEL NAME COUNT -- panel 0 shows the folder NAME, all of it
+kb_opened() {
+    [[ ${__FV_FM_D[0]} == "$KB_T/tree/$2" ]] || kb_die "$1: the panel is in ${__FV_FM_D[0]}"
+    (( ${#__FMFV_0_ord[@]} == $3 + 1 && ! ${__FV_FM_INC[0]:-0} )) || kb_die "$1: ${#__FMFV_0_ord[@]} rows, not $3 and the folder above"
+    kb_seen 0 || kb_die "$1: the page is not on the screen"
+}
+# s_open -- panel 0 in KB_T/tree, the focus on the folder KB_NM
+s_open() {
+    kb_load 0 "$KB_T/tree" "$KB_NM"
+    kb_at 0; [[ ${__FMFV_0_dn[${REPLY% *}]-} == "$KB_NM" ]] || kb_die "the focus is not on $KB_NM"
+}
+# kb_open LABEL NAME COUNT TIMES -- Enter on the folder NAME of KB_T/tree: the
+# first open, LABEL.first, then LABEL over TIMES more; TIMES 0: LABEL is the first
 kb_open() {
     local i sum=0
-    s_open() { kb_load 0 "$KB_T/tree" "$KB_NM"; }
-    KB_NM=$2 B=0
+    KB_NM=$2
     kb_base s_open
-    for (( i = 0; i < $4; i++ )); do
+    for (( i = 0; i <= $4; i++ )); do
         s_open
-        kb_at 0; [[ ${__FMFV_0_dn[${REPLY% *}]-} == "$2" ]] || kb_die "$1: the focus is not on $2"
         kb_run $'\r'
-        sum=$(( sum + T - B ))
-        [[ ${__FV_FM_D[0]} == "$KB_T/tree/$2" ]] || kb_die "$1: the panel is in ${__FV_FM_D[0]}"
-        (( ${#__FMFV_0_ord[@]} == $3 + 1 && ! ${__FV_FM_INC[0]:-0} )) || kb_die "$1: ${#__FMFV_0_ord[@]} rows, not $3 and the folder above"
-        kb_seen 0 || kb_die "$1: the page is not on the screen"
+        kb_opened "$1" "$2" "$3"
+        if (( i )); then sum=$(( sum + T - B ))
+        elif (( $4 )); then kb_row "$1.first" $(( T - B )) 1
+        else kb_row "$1" $(( T - B )) 1; fi
     done
-    kb_row "$1" "$sum" "$4"
+    if (( $4 )); then kb_row "$1" "$sum" "$4"; fi
+}
+# kb_esc LABEL NAME COUNT -- see fm.open.100k.esc above
+kb_esc() {
+    local i src
+    KB_NM=$2 KB_HALF=$(( $3 / 2 )) KB_T0='' KB_GONE=0
+    kb_fifo
+    kb_until 900
+    for (( i = 0; i < 3; i++ )); do
+        s_open
+        kb_run "$K_F10" "$KB_KW"
+        if (( i == 0 || T < B )); then B=$T; fi
+    done
+    s_open
+    src=$(declare -f tdirectory.entriesStat)
+    eval "kb_o_$src"
+    # (entriesStat P FIRST COUNT: a slice; the ESC byte a terminal sends, alone)
+    tdirectory.entriesStat() {
+        if [[ -z $KB_T0 ]] && (( $2 >= KB_HALF )); then local REPLY; kb_now; KB_T0=$REPLY; printf '\e' >&"$KB_KW"; fi
+        kb_o_tdirectory.entriesStat "$@"
+    }
+    eval "kb_o_$(declare -f fv.fm._go)"
+    # (F10 comes when the folder's opening has returned; the painting is before its read)
+    fv.fm._go() { local r=0; kb_o_fv.fm._go "$@" || r=$?; KB_GONE=1; printf '%s' "$K_F10" >&"$KB_KW"; return "$r"; }
+    kb_run $'\r' "$KB_KW"
+    eval "$src"
+    [[ -n $KB_T0 ]] && (( KB_GONE )) || kb_die "$1: no folder was read"
+    [[ ${__FV_FM_D[0]} == "$KB_T/tree/$2" && ${__FV_FM_INC[0]:-0} == 1 ]] || kb_die "$1: the read did not stop (${__FV_FM_D[0]}, INC ${__FV_FM_INC[0]:-0})"
+    i=${#__FMFV_0_ord[@]}
+    (( i > KB_HALF && i < $3 )) || kb_die "$1: $i entries kept of $3"
+    kb_seen 0 || kb_die "$1: the page is not on the screen"
+    kb_row "$1" $(( KB_END - KB_T0 - B )) 1
+    echo "# $1: Esc typed as the read reached entry $KB_HALF of $3, $(( i - 1 )) kept; kfm looks for a key between two slices of the read only, not while it sorts"
 }
 # kb_sorted -- panel 0's files stand by size, one way or the other
 kb_sorted() {
@@ -474,16 +584,25 @@ kb_sorted() {
 
 # kb_tree DIR DIRS -- DIRS folders of 100 small files each
 kb_tree() { local d; for (( d = 1; d <= $2; d++ )); do kb_files "$1/dir$d" 'file%03d.dat' 100; done; }
-# kb_same COPY DIRS -- COPY is kb_tree's tree: DIRS x 100 files, each of its size, two read whole
+# kb_same COPY DIRS -- COPY is kb_tree's tree: DIRS x 100 files, each of its
+# size (kb_files' rule; a `wc -c` a folder), three compared whole
 kb_same() {
-    local d i a b n=0 ds src=$KB_T/from/src
+    local d i a b n=0 ds s p src=$KB_T/from/src
     local -a fs=()
     ds=("$1"/*)
     KB_WHY="${#ds[@]} folders"
     (( ${#ds[@]} == $2 )) || return 1
     for (( d = 1; d <= $2; d++ )); do
         fs=("$1/dir$d"/*)
-        n=$(( n + ${#fs[@]} ))
+        n=$(( n + ${#fs[@]} )) a=0
+        while read -r s p; do
+            [[ $p == */file*.dat ]] || continue      # (the total)
+            i=${p##*/file} i=${i%.dat} a=$(( a + 1 ))
+            KB_WHY="dir$d/file$i.dat is $s bytes"
+            (( s == 10#$i * 7919 % 1024 )) || return 1
+        done < <(wc -c "$1/dir$d"/* 2>/dev/null)
+        KB_WHY="$a sizes in dir$d"
+        (( a == 100 )) || return 1
     done
     KB_WHY="$n files"
     (( n == $2 * 100 )) || return 1
@@ -527,8 +646,9 @@ kb_copy() {
     KB_CPN=0 B=0
     kb_run "$K_F10" "$KB_KW"; B=$T
     kb_run "$K_F10" "$KB_KW"; if (( T < B )); then B=$T; fi
-    # (cp's own first start, in no row)
-    mkdir "$KB_T/w" && : > "$KB_T/w/f" && cp -r "$KB_T/w" "$KB_T/w2" || kb_die 'cp -r failed'
+    # (the first copy meets files nobody has read yet: in no row, so that the
+    # three timed ones start from the same state)
+    kb_cp "$KB_T/cp0" "$dirs"
     kb_cp "$KB_T/cp1" "$dirs"; a=$T
     kb_load 0 "$KB_T/from" src
     kb_at 0; [[ ${__FMFV_0_dn[${REPLY% *}]-} == src ]] || kb_die "$label: the focus is not on the folder"
@@ -562,13 +682,16 @@ kb_cpu() {
 kb_idle() {
     local c0 s=10 i
     kb_fifo
+    mkfifo "$KB_T/nap.fifo" || kb_die 'mkfifo failed'
     kb_until 120
     kb_run "$K_F10" "$KB_KW"      # (the first paint and its idle work: before the 10 s)
     kb_run "$K_F10" "$KB_KW"
     # (up to 3 tries: a clock that was set meanwhile, or a machine that stood
     # still, shows as a time that is not about s)
     for (( i = 0; i < 3; i++ )); do
-        { sleep "$s"; printf '%s' "$K_F10" > "$KB_T/keys.fifo"; } &
+        # (the wait is a timed read of a FIFO nobody writes: one process, so
+        # that killing it leaves no `sleep` behind)
+        { read -r -t "$s" _ <> "$KB_T/nap.fifo"; printf '%s' "$K_F10" > "$KB_T/keys.fifo"; } &
         KB_SLP=$!
         kb_cpu; c0=$REPLY
         kb_run '' "$KB_KW"
@@ -630,8 +753,8 @@ kb_body() {
                 kb_act "fm.pgdn.$k" s_scroll "$K_PGDN" 1000 c_pgdn
             done ;;
         fm-open)
-            kb_open fm.open.1k n1k 1000 $(( N < 3 ? N : 3 ))
-            kb_open fm.open.10k n10k 10000 1
+            kb_open fm.open.1k n1k 1000 3
+            kb_open fm.open.10k n10k 10000 3
             B=0
             local i b=0
             for (( i = 0; i < 2; i++ )); do kb_run "$K_F9$K_DOWN$K_ESC"; if (( i == 0 || T < b )); then b=$T; fi; done
@@ -641,7 +764,10 @@ kb_body() {
             kb_sorted 10000 || kb_die 'fm.sort.size.10k: the files do not stand by size'
             kb_seen 0 || kb_die 'fm.sort.size.10k: the page is not on the screen'
             kb_row fm.sort.size.10k $(( T - b )) 1 ;;
-        fm-open-100k) kb_open fm.open.100k n100k 100000 1 ;;
+        fm-open-100k)
+            kb_open fm.open.100k n100k 100000 0
+            echo "# fm.open.100k: one open, the first since the files were made (to compare with the .first rows of 1k and 10k)"
+            kb_esc fm.open.100k.esc n100k 100000 ;;
         fm-copy-1k) kb_copy fm.copy.1k 10 ;;
         fm-copy-10k) kb_copy fm.copy.10k 100 ;;
         fm-idle) kb_idle ;;
