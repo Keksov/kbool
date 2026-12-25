@@ -36,7 +36,7 @@ TC_SELF=${BASH_SOURCE[0]}
 if [[ $TC_SELF == */* ]]; then TC_DIR=${TC_SELF%/*}; else TC_DIR=.; fi
 TC_ROOT=$(cd "$TC_DIR/../.." && pwd) || exit 2
 
-TC_GROUPS=(arrows nav fkeys special chars keypad mouse resize widths)
+TC_GROUPS=(arrows nav fkeys special chars kfm keypad mouse resize widths)
 
 tc_usage() {
     cat <<'EOF'
@@ -45,9 +45,10 @@ termcheck.sh -- terminal key and mouse check; writes a log file to send back.
 Usage: bash tools/termcheck/termcheck.sh [options]
 
   --only GROUPS      run only these groups (comma list). Groups:
-                     arrows nav fkeys special chars keypad mouse resize widths
-                     (widths needs no key: the terminal reports how wide it
-                     draws some characters; the results are INFO)
+                     arrows nav fkeys special chars kfm keypad mouse resize widths
+                     (kfm: the other keys bin/kfm uses; widths needs no key: the
+                     terminal reports how wide it draws some characters; the
+                     results are INFO)
   --timeout SECONDS  how long to wait for each item (default 10; decimals
                      allowed, at most 6 digits after the point); a widths
                      item waits for the terminal's reply at most 2 s
@@ -212,6 +213,19 @@ tc_build_items() {
     zhe=$'\xd0\xb6'
     tc_add chars zhe "the letter $zhe  (Cyrillic zhe)" "kbChar:$zhe" "(switch to the Russian keyboard layout first: Win+Space)"
     tc_add chars Space "the Space bar" "kbChar: "
+    # the keys of kfm (bin/kfm) that the groups above do not ask for
+    tc_add kfm Ctrl+S "Ctrl+S" kbCtrlS "(if the screen stops reacting, press Ctrl+Q)"
+    tc_add kfm Ctrl+O "Ctrl+O" kbCtrlO
+    tc_add kfm Ctrl+U "Ctrl+U" kbCtrlU
+    tc_add kfm Ctrl+R "Ctrl+R" kbCtrlR
+    tc_add kfm Ctrl+X "Ctrl+X" kbCtrlX
+    tc_add kfm Alt+. "Alt+.  (Alt and the period key)" kbAltPeriod
+    tc_add kfm Alt+Enter "Alt+Enter" kbAltEnter "(the terminal may go full screen; press Alt+Enter again to come back)"
+    tc_add kfm Alt+P "Alt+P" kbAltP
+    tc_add kfm Alt+N "Alt+N" kbAltN
+    tc_add kfm Plus "the + key  (main keyboard)" "kbChar:+"
+    tc_add kfm Minus "the - key  (main keyboard)" "kbChar:-"
+    tc_add kfm Star "the * key  (main keyboard)" "kbChar:*"
     # keypad
     tc_add keypad Keypad5-NumLockOff "keypad 5 with NumLock OFF" "kbCenter|kbChar:5" "(no keypad? just wait)"
     tc_add keypad Keypad5-NumLockOn "keypad 5 with NumLock ON" "kbChar:5" "(turn NumLock on first; no keypad? just wait)"

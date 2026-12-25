@@ -15,6 +15,20 @@ Phase names such as "launch L5.4" refer to
 [docs/dev/LAUNCH_PLAN.md](docs/dev/LAUNCH_PLAN.md). Commit hashes in parentheses
 point at the change for readers who want the diff.
 
+## Unreleased
+
+### kfm, a two-panel file manager (2026-12-14 .. 2026-12-25)
+
+* **`bin/kfm`**: a file manager in the style of Midnight Commander on the `fv.*`
+  units: two panels, a command line, view and edit, copy, move and delete with
+  progress, cancel and conflicts, a menu and kept settings. The manual is
+  [kcl/fv.fm/README.md](kcl/fv.fm/README.md); the unit changes it needed are in
+  the [kcl changelog](https://github.com/Keksov/kcl/blob/main/CHANGELOG.md).
+* **Bench**: `tools/bench` has a suite `kfm` (start, keys, big folders, copies,
+  idle), [tools/bench/README.md](tools/bench/README.md).
+* **CI**: the gate's time limit of a suite is 1500 s, 2100 s on the Windows rows
+  (it was 900 s).
+
 ## 0.2.0 — 2026-12-14
 
 kbool 0.2.0 brings a text user interface to bash: kcl's `fv.*` units port Free

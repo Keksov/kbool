@@ -105,7 +105,7 @@ Nothing is built or installed: scripts `source` `kbool.sh` from wherever the tre
 name the units they need. The commands live in `bin/`: `fvdlg` ([whiptail-style
 dialogs](kcl/fv.dlg/README.md#the-command-binfvdlg)), `fvserve` (a [dialog server for any
 language](kcl/fv.serve/README.md#the-command)), and `kfm` (a [two-panel file
-manager](kcl/fv.fm/README.md), in progress). Put `bin/` on the path
+manager](kcl/fv.fm/README.md), new after 0.2.0, not yet in a release). Put `bin/` on the path
 (`export PATH=/path/to/kbool/bin:$PATH`), or call `/path/to/kbool/bin/fvdlg`. How loading works (`KBOOL_HOME`, sourcing a unit file directly) is
 described in [Loading kbool](docs/reference.md#loading-kbool).
 
@@ -240,7 +240,7 @@ kbool is developed with AI assistance. The roles:
 | [`kkore/`](kkore/README.md) | the system units (loaded by `kbool.sh`): the unit loader `kk.unit` / `kk.uses` / `kk.project` / `kk.config` / `kk.defined` / `kk.namespace` (`kuse.sh`), output and argument helpers (`klib.sh`), the error trap (`kerr.sh`), frames and unique names (`kvar.sh`), a key/value store (`kcfg.sh`), load images `kk.image` (`kimghit.sh`, `kimage.sh`) | [kkore/README.md](kkore/README.md) |
 | [`kklass/`](kklass/docs/kklass_book.md) | classes: `defineClass`, the declarative API, the Pascal DSL (`class … end`), compiled caches, serialization | [the kklass book](kklass/docs/kklass_book.md), chapter [Units and uses](kklass/docs/kklass_book.md#units-and-uses) |
 | [`kcl/`](kcl/README.md) | 43 units in 40 folders: ports of FPC/Delphi classes (`TList`, `TStringList`, `TDictionary`, `TIniFile`, `TPath`, …), CLI-tool wrappers (`TGrep`, `TSed`, `TAwk`, …) and the `fv.*` text user interface | [kcl/README.md](kcl/README.md) |
-| `bin/` | the commands `fvdlg` (whiptail- and dialog-compatible dialogs), `fvserve` (a dialog server driven over a pipe) and `kfm` (a two-panel file manager, in progress) | [fv.dlg](kcl/fv.dlg/README.md#the-command-binfvdlg), [fv.serve](kcl/fv.serve/README.md#the-command), [fv.fm](kcl/fv.fm/README.md) |
+| `bin/` | the commands `fvdlg` (whiptail- and dialog-compatible dialogs), `fvserve` (a dialog server driven over a pipe) and `kfm` (a two-panel file manager) | [fv.dlg](kcl/fv.dlg/README.md#the-command-binfvdlg), [fv.serve](kcl/fv.serve/README.md#the-command), [fv.fm](kcl/fv.fm/README.md) |
 | [`ktests/`](ktests/README.md) | the test framework and runner every suite uses | [ktests/docs/README.md](ktests/docs/README.md) |
 | `tests/tests.sh` | the master runner: every `*/tests/tests.sh` of the tree | [Running the tests](#running-the-tests) |
 | [`docs/dev/`](docs/dev/README.md) | the development history: plans, ledgers, reviews, coverage notes | [docs/dev/README.md](docs/dev/README.md) |

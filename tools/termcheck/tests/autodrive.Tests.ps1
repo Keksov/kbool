@@ -26,7 +26,7 @@ if ([TcAuto.Inj]::Live) { Write-Output 'refusing to go on with Live set'; exit 1
 # ---- key table vs termcheck --list-items --------------------------------------------
 $table = Get-KeyTable
 $list = Get-ListItems
-Ok "--list-items gives 130 lines ($($list.Count))" ($list.Count -eq 130)
+Ok "--list-items gives 142 lines ($($list.Count))" ($list.Count -eq 142)
 $p = Test-KeyTable $table $list
 Ok 'every termcheck item has a table entry and every entry is an item' ($p.Count -eq 0) ($p -join '; ')
 Ok 'the table has no Alt+F4' (-not $table.Contains('Alt+F4'))

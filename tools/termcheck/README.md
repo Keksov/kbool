@@ -5,11 +5,11 @@ Arrow keys with Ctrl, F-keys with Shift, the mouse wheel, a double click: each
 terminal sends its own bytes. The text-mode screens being built for kbool have
 to recognise all of them.
 
-`termcheck` asks you, one by one, to press about a hundred keys and do a few
+`termcheck` asks you, one by one, to press more than a hundred keys and do a few
 mouse actions. It writes a **log file** with what arrived. You send that file
 back, and the key tables are fixed from it.
 
-* **Time:** 8-10 minutes in one terminal, up to 20 if many items time out.
+* **Time:** 9-11 minutes in one terminal, up to 22 if many items time out.
 * **It changes nothing on the system.** It only writes the log file, in the
   folder where you run it. It installs nothing and touches no settings. It puts
   the terminal back to normal when it ends.
@@ -120,8 +120,16 @@ In every case, check that `ls tools/termcheck` shows `termcheck.sh`. If it says
 * At the end: **Press Ctrl+C to finish.** Press Ctrl+C. That is also a test.
 
 To repeat only a part: `bash tools/termcheck/termcheck.sh --only arrows,mouse`.
-Groups are `arrows`, `nav`, `fkeys`, `special`, `chars`, `keypad`, `mouse`,
+Groups are `arrows`, `nav`, `fkeys`, `special`, `chars`, `kfm`, `keypad`, `mouse`,
 `resize`, `widths`. A shorter wait per request: `--timeout 5`.
+
+The `kfm` group (12 requests, about 1 minute) asks for the keys of `bin/kfm`, the
+two-panel file manager, that the other groups do not ask for: `Ctrl+S`,
+`Ctrl+O`, `Ctrl+U`, `Ctrl+R`, `Ctrl+X`, `Alt+.`, `Alt+Enter`, `Alt+P`,
+`Alt+N` and `+`, `-`, `*` on the main keyboard. `Shift+F4`, `Shift+F6` and
+`Ctrl+PageUp` / `Ctrl+PageDown` are in `fkeys` and `nav`. To ask only for these:
+`bash tools/termcheck/termcheck.sh --only kfm`. If `Ctrl+S` stops the screen,
+press `Ctrl+Q`. If `Alt+Enter` goes full screen, press it again.
 
 ## The widths group
 
@@ -350,7 +358,7 @@ everything is put back.
   `note=skipped-by-driver:taken-hotkey` and `summary.txt` lists them. Programs
   that watch the keyboard with a low-level hook cannot be detected this way; if
   one reacts to a key, close it before the run.
-* After F11, Alt+F11, Alt+F10 and Alt+F12 the same key is pressed again when the
+* After F11, Alt+F11, Alt+F10, Alt+F12 and Alt+Enter the same key is pressed again when the
   window changed (full screen, size).
 
 ### Where the results are

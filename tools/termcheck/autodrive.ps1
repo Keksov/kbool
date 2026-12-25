@@ -55,7 +55,7 @@ function ConvertTo-ListParam([string[]]$values, [string[]]$allowed, [string]$nam
     , $out.ToArray()
 }
 $script:AllTerminals = @('wt', 'conhost', 'mintty-git', 'msys2', 'cygwin')
-$script:AllGroups = @('arrows', 'nav', 'fkeys', 'special', 'chars', 'keypad', 'mouse', 'resize', 'widths')
+$script:AllGroups = @('arrows', 'nav', 'fkeys', 'special', 'chars', 'kfm', 'keypad', 'mouse', 'resize', 'widths')
 # items of kind info (termcheck --list-items; the widths group): nothing is injected, termcheck
 # asks the terminal by itself; filled by Invoke-Main (Set-InfoIds), read by Step-SyncLine
 $script:InfoIds = @{}
@@ -504,6 +504,8 @@ $script:KeyDefs = @{
     Tab = @(0x09, 0x0F, 0); Enter = @(0x0D, 0x1C, 0); Esc = @(0x1B, 0x01, 0); Backspace = @(0x08, 0x0E, 0)
     Space = @(0x20, 0x39, 0); X = @(0x58, 0x2D, 0); A = @(0x41, 0x1E, 0); Z = @(0x5A, 0x2C, 0)
     Backslash = @(0xDC, 0x2B, 0)                         # VK_OEM_5 on the US layout
+    O = @(0x4F, 0x18, 0); S = @(0x53, 0x1F, 0); U = @(0x55, 0x16, 0); R = @(0x52, 0x13, 0); P = @(0x50, 0x19, 0); N = @(0x4E, 0x31, 0)
+    Period = @(0xBE, 0x34, 0); Equals = @(0xBB, 0x0D, 0); Minus = @(0xBD, 0x0C, 0); Digit8 = @(0x38, 0x09, 0)   # US layout; '+' and '*' are Shift+Equals, Shift+8
     KpClear = @(0x0C, 0x4C, 0); Kp5 = @(0x65, 0x4C, 0)   # keypad 5: NumLock off / on
     KpEnter = @(0x0D, 0x1C, 1)                           # keypad Enter = Enter + E0
     LShift = @(0xA0, 0x2A, 0); LCtrl = @(0xA2, 0x1D, 0); LAlt = @(0xA4, 0x38, 0)
@@ -576,6 +578,14 @@ function Get-KeyTable {
     & $add 'Ctrl+\' 'chars' 'Backslash' @('Ctrl') $null
     $t['zhe'] = @{ Kind = 'uni'; Group = 'chars'; Code = 0x0436; Note = 'KEYEVENTF_UNICODE: tests the character path, not the Russian layout' }
     & $add 'Space' 'chars' 'Space' @() $null
+    foreach ($k in 'S', 'O', 'U', 'R', 'X') { & $add "Ctrl+$k" 'kfm' $k @('Ctrl') $null }
+    & $add 'Alt+.' 'kfm' 'Period' @('Alt') $null
+    & $add 'Alt+Enter' 'kfm' 'Enter' @('Alt') $null
+    & $add 'Alt+P' 'kfm' 'P' @('Alt') $null
+    & $add 'Alt+N' 'kfm' 'N' @('Alt') $null
+    & $add 'Plus' 'kfm' 'Equals' @('Shift') $null
+    & $add 'Minus' 'kfm' 'Minus' @() $null
+    & $add 'Star' 'kfm' 'Digit8' @('Shift') $null
     & $add 'Keypad5-NumLockOff' 'keypad' 'KpClear' @() @{ NumLock = 'off' }
     & $add 'Keypad5-NumLockOn' 'keypad' 'Kp5' @() @{ NumLock = 'on' }
     & $add 'KeypadEnter' 'keypad' 'KpEnter' @() @{ NumLock = 'on' }
@@ -608,7 +618,7 @@ $script:SkipList = @{
 }
 # keys that may change the window (full screen, default size): sent again when the client
 # rectangle changed; Always = toggles with no size change (mintty Alt+F12 flip screen)
-$script:UndoKeys = @('F11', 'Alt+F11', 'Alt+F10', 'Alt+F12')
+$script:UndoKeys = @('F11', 'Alt+F11', 'Alt+F10', 'Alt+F12', 'Alt+Enter')
 $script:UndoAlways = @{ 'mintty-git' = @('Alt+F12'); 'msys2' = @('Alt+F12'); 'cygwin' = @('Alt+F12'); 'wt' = @(); 'conhost' = @() }
 
 # Test-KeyTable LISTLINES: compare the table with termcheck --list-items; returns problem strings

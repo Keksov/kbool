@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # kfm — a two-panel file manager in bash on kbool's text UI (the command face
-# of kcl/fv.fm; work in progress: kcl/docs/dev/fm/PLAN.md). Today: two panels
-# (navigation, quick search, selection), the command line (commands run in
-# the active panel's folder), F3 / F4 / Shift+F4 (view, edit, a new file),
-# F5 (copy), F6 / Shift+F6 (move, rename), F7 (mkdir), F8 (delete), the key bar,
-# F9 (the menu), F1 (the keys), the panels' settings kept (KFM_SETTINGS); Tab
-# switches the panel, F10 or Alt+X quits, Ctrl+C is a key (it clears the command
-# line).
+# of kcl/fv.fm; the manual: kcl/fv.fm/README.md). Two panels (navigation, quick
+# search, marks), the command line (commands run in the active panel's folder),
+# F3 / F4 / Shift+F4 (view, edit, a new file), F5 (copy), F6 / Shift+F6 (move,
+# rename), F7 (mkdir), F8 (delete), the key bar, F9 (the menu), F1 (the keys),
+# Ctrl+O (the main screen), the panels' settings kept (KFM_SETTINGS); Tab
+# switches the panel, F10 or Alt+X quits, Ctrl+C is a key (it clears the
+# command line).
 #
 #     kfm                  # both panels in the last session's folders
 #     kfm DIR1 [DIR2]      # the left panel in DIR1, the right one in DIR2
@@ -72,7 +72,7 @@ if [[ ${1-} == --help ]]; then
     printf '%s\n' 'Usage: kfm [--cwd-file FILE] [DIR1 [DIR2]]' \
         '       kfm --fv-headless [--fv-size WxH] [--fv-out FILE] [--fv-keys FILE]' \
         '                         [--fv-times FILE] [DIR1 [DIR2]]' \
-        'A two-panel file manager on the terminal (kbool fv.fm; work in progress).' \
+        'A two-panel file manager on the terminal (kbool fv.fm).' \
         'The left panel shows DIR1, the right one DIR2 (default: DIR1). Without a DIR' \
         'both open in the folders of the last session (none kept: the current folder;' \
         'kfm . always the current one).' \
