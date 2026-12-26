@@ -123,9 +123,9 @@ To repeat only a part: `bash tools/termcheck/termcheck.sh --only arrows,mouse`.
 Groups are `arrows`, `nav`, `fkeys`, `special`, `chars`, `kfm`, `keypad`, `mouse`,
 `resize`, `widths`. A shorter wait per request: `--timeout 5`.
 
-The `kfm` group (12 requests, about 1 minute) asks for the keys of `bin/kfm`, the
+The `kfm` group (13 requests, about 1 minute) asks for the keys of `bin/kfm`, the
 two-panel file manager, that the other groups do not ask for: `Ctrl+S`,
-`Ctrl+O`, `Ctrl+U`, `Ctrl+R`, `Ctrl+X`, `Alt+.`, `Alt+Enter`, `Alt+P`,
+`Ctrl+O`, `Ctrl+U`, `Ctrl+R`, `Ctrl+X`, `Ctrl+L`, `Alt+.`, `Alt+Enter`, `Alt+P`,
 `Alt+N` and `+`, `-`, `*` on the main keyboard. `Shift+F4`, `Shift+F6` and
 `Ctrl+PageUp` / `Ctrl+PageDown` are in `fkeys` and `nav`. To ask only for these:
 `bash tools/termcheck/termcheck.sh --only kfm`. If `Ctrl+S` stops the screen,

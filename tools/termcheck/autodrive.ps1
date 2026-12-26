@@ -578,7 +578,7 @@ function Get-KeyTable {
     & $add 'Ctrl+\' 'chars' 'Backslash' @('Ctrl') $null
     $t['zhe'] = @{ Kind = 'uni'; Group = 'chars'; Code = 0x0436; Note = 'KEYEVENTF_UNICODE: tests the character path, not the Russian layout' }
     & $add 'Space' 'chars' 'Space' @() $null
-    foreach ($k in 'S', 'O', 'U', 'R', 'X') { & $add "Ctrl+$k" 'kfm' $k @('Ctrl') $null }
+    foreach ($k in 'S', 'O', 'U', 'R', 'X', 'L') { & $add "Ctrl+$k" 'kfm' $k @('Ctrl') $null }
     & $add 'Alt+.' 'kfm' 'Period' @('Alt') $null
     & $add 'Alt+Enter' 'kfm' 'Enter' @('Alt') $null
     & $add 'Alt+P' 'kfm' 'P' @('Alt') $null

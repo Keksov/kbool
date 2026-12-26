@@ -219,6 +219,7 @@ tc_build_items() {
     tc_add kfm Ctrl+U "Ctrl+U" kbCtrlU
     tc_add kfm Ctrl+R "Ctrl+R" kbCtrlR
     tc_add kfm Ctrl+X "Ctrl+X" kbCtrlX
+    tc_add kfm Ctrl+L "Ctrl+L" kbCtrlL
     tc_add kfm Alt+. "Alt+.  (Alt and the period key)" kbAltPeriod
     tc_add kfm Alt+Enter "Alt+Enter" kbAltEnter "(the terminal may go full screen; press Alt+Enter again to come back)"
     tc_add kfm Alt+P "Alt+P" kbAltP

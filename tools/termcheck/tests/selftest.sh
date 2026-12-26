@@ -211,14 +211,14 @@ DETAIL=$ROW
 ok "keypad: the accepted alternative is noted" has "$ROW" 'accepted-alternative'
 
 # the kfm group: the keys of bin/kfm that the other groups do not ask for
-feed --only kfm -- $'\x13' $'\x0f' $'\x15' $'\x12' $'\x18' $'\e.' $'\e\r' $'\ep' $'\en' '+' '-' '*'
-for k in Ctrl+S:kbCtrlS Ctrl+O:kbCtrlO Ctrl+U:kbCtrlU Ctrl+R:kbCtrlR Ctrl+X:kbCtrlX Alt+.:kbAltPeriod \
+feed --only kfm -- $'\x13' $'\x0f' $'\x15' $'\x12' $'\x18' $'\x0c' $'\e.' $'\e\r' $'\ep' $'\en' '+' '-' '*'
+for k in Ctrl+S:kbCtrlS Ctrl+O:kbCtrlO Ctrl+U:kbCtrlU Ctrl+R:kbCtrlR Ctrl+X:kbCtrlX Ctrl+L:kbCtrlL Alt+.:kbAltPeriod \
          Alt+Enter:kbAltEnter Alt+P:kbAltP Alt+N:kbAltN Plus:kbChar Minus:kbChar Star:kbChar; do
     want "${k%:*}" OK "${k#*:}" "kfm: ${k%:*} is OK"
 done
-ok "kfm: 12 items" has "$LOGTXT" 'items: 12'
-ok "kfm: the summary line" has "$LOGTXT" 'summary  kfm  OK=12  DIFF=0  NONE=0'
-feed --only kfm -- $'\x11' '' '' '' '' '' '' '' '' '' '-'
+ok "kfm: 13 items" has "$LOGTXT" 'items: 13'
+ok "kfm: the summary line" has "$LOGTXT" 'summary  kfm  OK=13  DIFF=0  NONE=0'
+feed --only kfm -- $'\x11' '' '' '' '' '' '' '' '' '' '' '-'
 want Ctrl+S DIFF kbCtrlQ "kfm: another key is DIFF"
 want Ctrl+O NONE "-" "kfm: nothing is NONE"
 want Plus NONE "-" "kfm: nothing for +"
@@ -415,7 +415,7 @@ OUT=$(bash "$TC" --list-items 2>&1); RC=$?
 ok "--list-items: rc 0" eq "$RC" 0
 n=0; while IFS= read -r l; do [[ -n $l ]] && n=$(( n + 1 )); done <<< "$OUT"
 DETAIL="lines: $n"
-ok "--list-items: 142 items (the far-right mouse item included)" eq "$n" 142
+ok "--list-items: 143 items (the far-right mouse item included)" eq "$n" 143
 ok "--list-items: a key line is group TAB id TAB kind TAB expected" has "$OUT" $'arrows\tShift+Up\tkey\tkbShiftUp'
 ok "--list-items: a mouse line names the mouse kind" has "$OUT" $'mouse\tDrag\tmouse:drag\tb=1,m=0,down@10,16,up@60,18'
 ok "--list-items: the far-right item is listed" has "$OUT" $'mouse\tClick-Far-Right\tmouse:click'
