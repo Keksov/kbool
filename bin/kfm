@@ -80,7 +80,8 @@ if [[ ${1-} == --help ]]; then
         '  Tab            the other panel' \
         '  F1             the list of all keys' \
         '  F9             the menu (the panels'"'"' settings are there)' \
-        '  F3, F4         view / edit the file ($PAGER or less, $VISUAL or $EDITOR or vi)' \
+        '  F3, F4         view / edit the file: programs.viewer / programs.editor of' \
+        '                 the settings file, else $PAGER or less, $VISUAL, $EDITOR or vi' \
         '  Shift+F4       a new file: its name, then the editor' \
         '  F5             copy the marked entries or the focused one; asks where (the other' \
         '                 panel'"'"'s folder; one entry also to a new name) and, for a' \
@@ -105,7 +106,7 @@ if [[ ${1-} == --help ]]; then
         'The terminal: FV_TTY (default /dev/tty). TERM empty or dumb counts as no' \
         'terminal unless KFM_FORCE=1.' \
         'KFM_JAIL=DIR keeps every change (F5 - F8) inside DIR, checked physically.' \
-        'The panels'"'"' settings and last folders are kept in' \
+        'The panels'"'"' settings, the last folders and the programs of F3 / F4 are in' \
         '$XDG_CONFIG_HOME/kfm/settings, else $HOME/.config/kfm/settings;' \
         'KFM_SETTINGS=FILE names another file, empty turns this off (headless: off' \
         'without it). A kept folder on a network drive that does not answer can delay' \
