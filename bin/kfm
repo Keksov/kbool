@@ -79,6 +79,7 @@ if [[ ${1-} == --help ]]; then
         '' \
         '  Tab            the other panel' \
         '  F1             the list of all keys' \
+        '  Ctrl+D         the bookmarks: go to a folder of the list, add this one, edit it' \
         '  F9             the menu (the panels'"'"' settings are there; Options: the programs)' \
         '  F3, F4         view / edit the file: the programs set in F9, Options (in the' \
         '                 settings file programs.viewer / programs.editor), else $PAGER or' \
@@ -110,8 +111,9 @@ if [[ ${1-} == --help ]]; then
         'The panels'"'"' settings, the last folders and the programs of F3 / F4 are in' \
         '$XDG_CONFIG_HOME/kfm/settings, else $HOME/.config/kfm/settings;' \
         'KFM_SETTINGS=FILE names another file, empty turns this off (headless: off' \
-        'without it). A kept folder on a network drive that does not answer can delay' \
-        'the start; kfm . does not look at it.' \
+        'without it). The bookmarks are in a second file beside it, FILE.bookmarks.' \
+        'A kept folder on a network drive that does not answer can delay the start;' \
+        'kfm . does not look at it.' \
         'Status: 0 quit, 255 bad options, a DIR that is not a folder, no terminal,' \
         'a running fv application or the end of the key input, 130 / 129 / 143' \
         'SIGINT / SIGHUP / SIGTERM (the terminal restored).'
