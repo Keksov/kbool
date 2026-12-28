@@ -140,8 +140,9 @@ The split:
   Debian and Ubuntu need `gawk` (their default awk is mawk). The full table is in
   [kkore/README.md §7](kkore/README.md#7-the-gnu-tool-resolver-ktoolsh).
 * **`thttpserver` needs GNU netcat or socat**: Homebrew `netcat`, FreeBSD `pkg install gnetcat` (not
-  FreeBSD's `netcat` package: that is netcat 1.10 and is refused), MSYS2
-  `gnu-netcat`, otherwise `socat` ([details](kcl/thttpserver/README.md#network-backend)).
+  FreeBSD's `netcat` package: that is netcat 1.10 and is refused), otherwise `socat`
+  (MSYS2: `pacman -S socat`; it dropped `gnu-netcat` in December 2026)
+  ([details](kcl/thttpserver/README.md#network-backend)).
   `KCL_NC=/path/to/nc` points kbool at a GNU netcat with another name or location.
 
 ## Platforms

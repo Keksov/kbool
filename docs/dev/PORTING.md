@@ -254,7 +254,7 @@ is GNU's "close on stdin EOF".
 
 | flavour | where it is `nc` / installable | (a) one-shot | (c) close on stdin EOF | (d) accept TTL | (e) `-v` events | `-c` means |
 |---|---|---|---|---|---|---|
-| GNU netcat 0.7.1 | MSYS2 (`gnu-netcat`); FreeBSD pkg `netcat` (verify name/binary); Homebrew `netcat`; Arch. **Not packaged in Debian/Ubuntu/Fedora** (verify at L1) | yes | `-c` | `-w` | exact strings above | close on EOF |
+| GNU netcat 0.7.1 | MSYS2 until 2026-12-20 (`gnu-netcat`, dropped; use `socat`); FreeBSD pkg `netcat` (verify name/binary); Homebrew `netcat`; Arch. **Not packaged in Debian/Ubuntu/Fedora** (verify at L1) | yes | `-c` | `-w` | exact strings above | close on EOF |
 | OpenBSD nc | Ubuntu default, Debian `netcat-openbsd`, Fedora `netcat`, Alpine `netcat-openbsd`, FreeBSD base, macOS base (Apple variant) | yes (no `-k`) | `-N` (Debian/FreeBSD; macOS: unknown) | **none** (`-w` ignored with `-l`) | Debian: `Listening on A P` / `Connection received on A P`; upstream/FreeBSD/Apple: differ (verify) | Debian/FreeBSD: invalid option; OpenBSD: TLS |
 | nmap ncat | Fedora default (`nmap-ncat`), Debian `ncat` | yes (no `-k`) | default half-close (`--no-shutdown` off) | none (`-w` is connect) | `Ncat: Listening on A:P`, `Ncat: Connection from A:P.` | **`--sh-exec CMD`**: runs the next argument via `/bin/sh` |
 | nc.traditional (Hobbit) | Debian `netcat-traditional` | yes | `-q 0` | `-w` in listen mode | `listening on [any] P …`, `connect to [A] from …` | **shell command** (Debian builds with it) |
@@ -431,7 +431,7 @@ Implemented since this document was written (details: `docs/dev/launch/L2_triage
   check is real on Linux and FreeBSD (L2.1, L2.7-K).
 - **H7 (comma locale)**: fixed (L0.7); the group-stop deadline has a regression test.
 - **Netcat (§4)**: D2 — GNU netcat 0.7.1 stays the first backend (packaged as Homebrew
-  `netcat`, FreeBSD `net/gnetcat`, Arch `gnu-netcat`, MSYS2 `gnu-netcat`; not by
+  `netcat`, FreeBSD `net/gnetcat`, Arch `gnu-netcat`, MSYS2 `gnu-netcat` until 2026-12-20; not by
   Debian/Ubuntu/Fedora/Alpine); **socat** is the second backend (`TSocatTransport`,
   L2.7-N2); OpenBSD nc / ncat / busybox nc are refused by name — OpenBSD nc keeps its
   listening socket open while serving and sets SO_REUSEPORT, so the two-slot model loses
