@@ -165,7 +165,7 @@ their packages with [`.github/ci/linux.sh`](.github/ci/linux.sh).
 | `macos (gnu tools, brew bash)` | macOS, `macos-latest` | + Homebrew coreutils, gnu-sed, gawk, findutils, grep, diffutils, netcat, socat | Homebrew bash |
 | `freebsd (clean, pkg bash)` | FreeBSD 15.1 | BSD base (+ git, curl, perl5) | pkg bash |
 | `freebsd (gnu, pkg bash)` | FreeBSD 15.1 | + coreutils, gsed, gawk, findutils, gnugrep, diffutils, netcat, socat | pkg bash |
-| `windows (git-bash)` | Windows, `windows-latest` | Git for Windows (GNU); GNU netcat from MSYS2 | Git for Windows' bash |
+| `windows (git-bash)` | Windows, `windows-latest` | Git for Windows (GNU); socat from MSYS2 | Git for Windows' bash |
 | `windows (msys2)` | Windows, `windows-latest` | MSYS2 (GNU) | MSYS2 bash |
 | `windows (cygwin)` | Windows, `windows-latest` | Cygwin (GNU; its own runtime, not MSYS2): base + git, OpenBSD nc, openssl | Cygwin bash |
 

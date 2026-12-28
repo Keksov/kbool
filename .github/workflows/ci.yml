@@ -8,8 +8,8 @@
 #           `gnu` (+ coreutils gnu-sed gawk findutils grep diffutils netcat socat).
 #   freebsd FreeBSD 15.1 VM (vmactions/freebsd-vm on ubuntu-latest) with pkg bash: `clean`
 #           (bash git curl perl5) and `gnu` (+ the GNU tool set of provision/pkg.sh).
-#   windows windows-latest: `git-bash` (Git for Windows' bash; GNU netcat from MSYS2 only
-#           through KCL_NC), `msys2` (msys2/setup-msys2, MSYSTEM=MSYS) and `cygwin`
+#   windows windows-latest: `git-bash` (Git for Windows' bash; socat from MSYS2 only
+#           through KCL_SOCAT), `msys2` (msys2/setup-msys2, MSYSTEM=MSYS) and `cygwin`
 #           (cygwin/cygwin-install-action, the Cygwin runtime itself: .github/ci/cygwin.sh).
 #   lint    ubuntu-latest: .github/ci/shellcheck.sh (ShellCheck 0.11.0, only the checks
 #           that are clean today; no gate).
@@ -558,26 +558,27 @@ jobs:
           echo "out=$(cygpath -m "$OUT")" >> "$GITHUB_OUTPUT"
           bash --version | sed -n 1p
 
-      # git-bash row: GNU netcat (nc.exe) from a private MSYS2, used through KCL_NC only.
+      # git-bash row: socat from a private MSYS2, used through KCL_SOCAT only (MSYS2 dropped
+      # gnu-netcat in December 2026; no Windows row runs thttpserver over GNU netcat now).
       # The action leaves just its shell wrapper on PATH (no msys64 folder: mixed runtimes
       # break Git-bash, L2.8-o1/L3.5-10). Default `release: true`: a fresh MSYS2 in
       # RUNNER_TEMP, its location in the step output.
-      - name: MSYS2 for nc (git-bash row)
+      - name: MSYS2 for socat (git-bash row)
         if: matrix.slug == 'git-bash'
-        id: nc
+        id: socat
         uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e # v2.33.0
         with:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: gnu-netcat
+          install: socat
 
       - name: gate (git-bash)
         if: matrix.slug == 'git-bash'
         shell: bash
         env:
           NAME: ${{ matrix.name }}
-          M2LOC: ${{ steps.nc.outputs.msys2-location }}
+          M2LOC: ${{ steps.socat.outputs.msys2-location }}
         run: |
           # the setup action exported MSYSTEM=MSYS for later steps: not for Git's bash
           unset MSYSTEM
@@ -585,14 +586,14 @@ jobs:
           mkdir -p "$OUT"
           GBASH="$(cygpath -u 'C:\Program Files\Git\usr\bin\bash.exe')"
           export KT_GATE_BASHES="$GBASH"
-          KCL_NC="$(cygpath -u "$M2LOC")/usr/bin/nc.exe"
-          if [ ! -x "$KCL_NC" ]; then echo "::error::no nc.exe at $KCL_NC"; exit 5; fi
-          export KCL_NC
+          KCL_SOCAT="$(cygpath -u "$M2LOC")/usr/bin/socat.exe"
+          if [ ! -x "$KCL_SOCAT" ]; then echo "::error::no socat.exe at $KCL_SOCAT"; exit 5; fi
+          export KCL_SOCAT
           "$GBASH" --version | sed -n 1p
           sh .github/ci/pyprobe.sh
           "$GBASH" .github/ci/readprobe.sh
           set +e
-          "$KCL_NC" -h 2>&1 | sed -n 1p
+          "$KCL_SOCAT" -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
             "$GBASH" ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
@@ -609,7 +610,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: git gnu-netcat gawk diffutils findutils grep sed curl openssl perl util-linux
+          install: git socat gawk diffutils findutils grep sed curl openssl perl util-linux
 
       - name: gate (msys2)
         if: matrix.slug == 'msys2'
@@ -624,6 +625,7 @@ jobs:
           sh .github/ci/pyprobe.sh
           /usr/bin/bash .github/ci/readprobe.sh
           set +e
+          socat -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
             /usr/bin/bash ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
