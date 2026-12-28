@@ -26,6 +26,8 @@ point at the change for readers who want the diff.
   the [kcl changelog](https://github.com/Keksov/kcl/blob/main/CHANGELOG.md).
 * **Bench**: `tools/bench` has a suite `kfm` (start, keys, big folders, copies,
   idle), [tools/bench/README.md](tools/bench/README.md).
+* **`kproc`**, a new kkore unit for processes by pid; fv.video, kfm and tpipe stand on it. kklass's compiled caches
+  are rebuilt once (format 8).
 * **CI**: the gate's time limit of a suite is 1500 s, 2100 s on the Windows rows
   (it was 900 s).
 
