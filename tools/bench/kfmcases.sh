@@ -813,9 +813,12 @@ KB_VIRT=$(declare -f fv.views._virt)
 eval "kb_v_$KB_VIRT"
 fv.views._virt() {
     if [[ ${2-} != Run || ${1-} != "${__FV_FM_APP-}" || -z ${1-} ]]; then kb_v_fv.views._virt "$@"; return; fi
-    local kfd=$FV_KEY_FD
+    local kfd=''
     eval "$KB_VIRT"
     kb_body
+    # (the end's keys opened anew: a look for a key while kfm read its folders
+    # may have taken F10 from its own fd into the buffer, which kb_run drops)
+    exec {kfd}<"$KB_T/end.keys"
     FV_KEY_FD=$kfd
     fv.keyboard.flush
     fv.views._virt "$@"
