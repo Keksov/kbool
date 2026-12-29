@@ -5,7 +5,7 @@
 **Status:** 0.2.0 — the API may still change between minor versions (0.x).
 
 kbool brings Free Pascal habits to bash: units you load by name with `uses`, classes written
-as `class … end` with real function bodies, and a class library of 43 units: ports of Free
+as `class … end` with real function bodies, and a class library of 49 units: ports of Free
 Pascal and Delphi classes (`TStringList`, `TDictionary`, `TIniFile`, `TRegEx`, …), wrappers
 for command-line tools (`TGrep`, `TSed`, `TAwk`, …) and a text user interface after Free
 Vision (`fv.*`: windows, dialogs, menus; [overview](kcl/docs/fv.md)). It is for scripts that have outgrown
@@ -240,7 +240,7 @@ kbool is developed with AI assistance. The roles:
 | `kbool.sh` | the startup file: loads the system units and the configuration | [Loading kbool](docs/reference.md#loading-kbool) |
 | [`kkore/`](kkore/README.md) | the system units (loaded by `kbool.sh`): the unit loader `kk.unit` / `kk.uses` / `kk.project` / `kk.config` / `kk.defined` / `kk.namespace` (`kuse.sh`), output and argument helpers (`klib.sh`), the error trap (`kerr.sh`), frames and unique names (`kvar.sh`), a key/value store (`kcfg.sh`), load images `kk.image` (`kimghit.sh`, `kimage.sh`) | [kkore/README.md](kkore/README.md) |
 | [`kklass/`](kklass/docs/kklass_book.md) | classes: `defineClass`, the declarative API, the Pascal DSL (`class … end`), compiled caches, serialization | [the kklass book](kklass/docs/kklass_book.md), chapter [Units and uses](kklass/docs/kklass_book.md#units-and-uses) |
-| [`kcl/`](kcl/README.md) | 43 units in 40 folders: ports of FPC/Delphi classes (`TList`, `TStringList`, `TDictionary`, `TIniFile`, `TPath`, …), CLI-tool wrappers (`TGrep`, `TSed`, `TAwk`, …) and the `fv.*` text user interface | [kcl/README.md](kcl/README.md) |
+| [`kcl/`](kcl/README.md) | 49 units in 46 folders: ports of FPC/Delphi classes (`TList`, `TStringList`, `TDictionary`, `TIniFile`, `TPath`, …), CLI-tool wrappers (`TGrep`, `TSed`, `TAwk`, …) and the `fv.*` text user interface | [kcl/README.md](kcl/README.md) |
 | `bin/` | the commands `fvdlg` (whiptail- and dialog-compatible dialogs), `fvserve` (a dialog server driven over a pipe) and `kfm` (a two-panel file manager) | [fv.dlg](kcl/fv.dlg/README.md#the-command-binfvdlg), [fv.serve](kcl/fv.serve/README.md#the-command), [fv.fm](kcl/fv.fm/README.md) |
 | [`ktests/`](ktests/README.md) | the test framework and runner every suite uses | [ktests/docs/README.md](ktests/docs/README.md) |
 | `tests/tests.sh` | the master runner: every `*/tests/tests.sh` of the tree | [Running the tests](#running-the-tests) |
