@@ -39,10 +39,8 @@ case $rc in
     *) verdict="red"; mapped=$rc ;;
 esac
 
-# a manual run with suites (ci.yml input, .github/ci/suites.sh): a PARTIAL gate
-partial=
-suites=$(sh "$(dirname "$0")/suites.sh" 2>/dev/null) || suites="(invalid: ${GATE_SUITES:-})"
-[ "$suites" = all ] || partial="PARTIAL gate (suites: $suites): a quick check, not the gate that closes a phase"
+# a manual run with `suites` or `rows` (ci.yml inputs): a PARTIAL gate
+partial=$(sh "$(dirname "$0")/partial.sh")
 
 {
     echo "### gate ($name): exit $rc, $verdict"

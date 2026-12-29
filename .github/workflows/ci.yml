@@ -1,6 +1,7 @@
 # kbool CI (launch L5.0/L5.1, DL11): the phase gate (ktests/tools/gate.sh, every
 # suite, --rerun-failed 1) on a matrix of platforms. One job per platform, one
-# artifact per row (gate-<job>-<slug>, the gate's OUT dir):
+# artifact per row (gate-<job>-<slug>, the gate's OUT dir). The rows and what each
+# installs are the table in .github/ci/rows.sh; the job `rows` turns it into the matrices:
 #   linux   ubuntu-latest host (system bash) and docker rows: bash 5.1.16 / 5.2.37 /
 #           5.3.20 on Alpine (official bash images), debian:13, ubuntu:22.04 (bash 5.1.16 on
 #           glibc), ubuntu:24.04, fedora:44 (system bash). Container rows run .github/ci/linux.sh as root, the gate as user kb.
@@ -12,7 +13,15 @@
 #           through KCL_SOCAT), `msys2` (msys2/setup-msys2, MSYSTEM=MSYS) and `cygwin`
 #           (cygwin/cygwin-install-action, the Cygwin runtime itself: .github/ci/cygwin.sh).
 #   lint    ubuntu-latest: .github/ci/shellcheck.sh (ShellCheck 0.11.0, only the checks
-#           that are clean today; no gate).
+#           that are clean today; no gate). Runs whatever rows are chosen.
+# When: a push to main and a pull request get everything. A push to a submodule's main runs
+# nothing there: kbool's push that follows it tests the same set of commits.
+# A manual run can take less, for a check between two commits:
+#   gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl kcl/tpath"
+# `rows`: quick (five rows), a platform, row names (linux-debian-13), empty = all; an unknown
+# name fails the job `rows` and nothing else runs. With `rows` or `suites` the run is a PARTIAL
+# gate: its title, job names, summaries and a warning say so, and the changed job names keep it
+# from passing for the required checks of a pull request on the same commit.
 # Verdicts (.github/ci/verdict.sh): PASS = green; FLAKY (exit 4) and ENV (exit 3) are
 # green with a warning when the gate printed its __GATE__ line (DL11); FAIL, TIMEOUT,
 # STRAY, CRASH, usage errors, a platform setup failure (exit 5) and ENV/FLAKY without a
@@ -24,6 +33,8 @@
 # (step "component checkout"; its commit is in the step summary). With `component` empty
 # (kbool's own push / pull_request / workflow_dispatch) nothing changes.
 name: ci
+# empty (push, pull_request, a full manual run): GitHub's usual title
+run-name: ${{ github.event_name == 'workflow_dispatch' && ((inputs.rows || 'all') != 'all' || (inputs.suites || 'all') != 'all') && format('ci PARTIAL (rows {0}; suites {1})', inputs.rows || 'all', inputs.suites || 'all') || '' }}
 
 on:
   push:
@@ -35,6 +46,10 @@ on:
     inputs:
       suites:
         description: "gate suites, space or comma separated (e.g. `kkore kcl`); empty = all. Anything but all is a PARTIAL gate: a quick check, never the gate that closes a phase"
+        type: string
+        default: ""
+      rows:
+        description: "matrix rows, space or comma separated: `quick` (linux-debian-13 linux-alpine-51 macos-bsd windows-git-bash windows-msys2), a platform (linux macos freebsd windows) or row names (.github/ci/rows.sh); empty = all. Fewer rows are a PARTIAL gate"
         type: string
         default: ""
   workflow_call:
@@ -52,9 +67,11 @@ permissions:
   contents: read
 
 # the gate's suites (.github/ci/suites.sh validates them and makes empty `all`): only a
-# manual run sets them; push, pull_request and workflow_call always run every suite
+# manual run sets them; push, pull_request and workflow_call always run every suite.
+# GATE_ROWS: the same for the matrix rows (.github/ci/rows.sh)
 env:
   GATE_SUITES: ${{ github.event_name == 'workflow_dispatch' && inputs.suites || '' }}
+  GATE_ROWS: ${{ github.event_name == 'workflow_dispatch' && inputs.rows || '' }}
 
 # in a called run `github` is the caller's context: the repository keeps this group apart
 # from the caller's own group (ci-<ref>) and from other callers
@@ -63,6 +80,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # the matrices of the jobs below; a wrong `rows` or `suites` word ends the run here
+  rows:
+    name: rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      linux: ${{ steps.rows.outputs.linux }}
+      macos: ${{ steps.rows.outputs.macos }}
+      freebsd: ${{ steps.rows.outputs.freebsd }}
+      windows: ${{ steps.rows.outputs.windows }}
+      partial: ${{ steps.rows.outputs.partial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.component != '' && 'Keksov/kbool' || github.repository }}
+          ref: ${{ inputs.component != '' && 'main' || '' }}
+          sparse-checkout: .github/ci
+          persist-credentials: false
+
+      - name: rows
+        id: rows
+        run: |
+          fail() { echo "::error::$(cat "$RUNNER_TEMP/err")"; exit 2; }
+          suites=$(sh .github/ci/suites.sh 2> "$RUNNER_TEMP/err") || fail
+          rows=$(sh .github/ci/rows.sh 2> "$RUNNER_TEMP/err") || fail
+          partial=$(sh .github/ci/partial.sh)
+          printf '%s\n' "$rows" "partial=${partial:+yes}" | tee -a "$GITHUB_OUTPUT"
+          echo "suites: $suites"
+          [ -z "$partial" ] || echo "**$partial**" >> "$GITHUB_STEP_SUMMARY"
+
   # ShellCheck as a guard, not a lint: only checks that are clean today
   # (.github/ci/shellcheck.sh says which and why); ShellCheck pinned by version and hash
   lint:
@@ -99,37 +146,15 @@ jobs:
         run: bash .github/ci/shellcheck.sh
 
   linux:
-    name: linux (${{ matrix.name }})
+    needs: rows
+    if: needs.rows.outputs.linux != '[]'
+    name: linux (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: ubuntu host, system bash
-            slug: ubuntu-host
-            image: ""
-          - name: alpine, bash 5.1
-            slug: alpine-51
-            image: bash:5.1.16-alpine3.22
-          - name: alpine, bash 5.2
-            slug: alpine-52
-            image: bash:5.2.37-alpine3.22
-          - name: alpine, bash 5.3
-            slug: alpine-53
-            image: bash:5.3.20-alpine3.24
-          - name: debian 13
-            slug: debian-13
-            image: debian:13
-          - name: ubuntu 22.04
-            slug: ubuntu-2204
-            image: ubuntu:22.04
-          - name: ubuntu 24.04
-            slug: ubuntu-2404
-            image: ubuntu:24.04
-          - name: fedora 44
-            slug: fedora-44
-            image: fedora:44
+        include: ${{ fromJSON(needs.rows.outputs.linux) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -222,21 +247,15 @@ jobs:
           if-no-files-found: warn
 
   macos:
-    name: macos (${{ matrix.name }})
+    needs: rows
+    if: needs.rows.outputs.macos != '[]'
+    name: macos (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: bsd tools, brew bash
-            slug: bsd
-            brew: bash
-            gnubin: "no"
-          - name: gnu tools, brew bash
-            slug: gnu
-            brew: bash coreutils gnu-sed gawk findutils grep diffutils netcat socat
-            gnubin: "yes"
+        include: ${{ fromJSON(needs.rows.outputs.macos) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -358,21 +377,15 @@ jobs:
           if-no-files-found: warn
 
   freebsd:
-    name: freebsd (${{ matrix.name }})
+    needs: rows
+    if: needs.rows.outputs.freebsd != '[]'
+    name: freebsd (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: clean, pkg bash
-            slug: clean
-            pkgs: bash git curl perl5
-          # clean + the GNU list of provision/pkg.sh (coreutils gsed gawk findutils gnugrep
-          # diffutils netcat curl perl5 socat; curl and perl5 are in `clean` already)
-          - name: gnu, pkg bash
-            slug: gnu
-            pkgs: bash git curl perl5 coreutils gsed gawk findutils gnugrep diffutils netcat socat
+        include: ${{ fromJSON(needs.rows.outputs.freebsd) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -489,19 +502,15 @@ jobs:
 
   windows:
     # the gate's --timeout is 2100 here (1500 elsewhere): kcl/fv.fm took 700-1250 s on these runners
-    name: windows (${{ matrix.name }})
+    needs: rows
+    if: needs.rows.outputs.windows != '[]'
+    name: windows (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: windows-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: git-bash
-            slug: git-bash
-          - name: msys2
-            slug: msys2
-          - name: cygwin
-            slug: cygwin
+        include: ${{ fromJSON(needs.rows.outputs.windows) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

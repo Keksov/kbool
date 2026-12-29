@@ -112,7 +112,8 @@ bash ktests/tools/gate.sh --bash "C:/Program Files/Git/usr/bin/bash.exe" --bash 
 ## What CI checks
 
 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs the gate (`--rerun-failed 1
---timeout 900 all`) on 15 rows, one job each:
+--timeout 1500 all`; 2100 on Windows) on 15 rows, one job each, for every pull request and
+every push to `main`:
 
 | job | rows |
 |---|---|
@@ -129,10 +130,25 @@ clean today, so a finding is new code bringing back a known bug pattern —
 run it locally with `bash .github/ci/shellcheck.sh` (`SHELLCHECK=path` if it
 is not on `PATH`).
 
+A manual run can take less, for a check between two commits:
+
+```
+gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl kcl/tpath"
+```
+
+`suites` are the gate's suites (empty = all). `rows` is `quick` (`linux-debian-13`,
+`linux-alpine-51`, `macos-bsd`, `windows-git-bash`, `windows-msys2`), a platform (`linux`, `macos`,
+`freebsd`, `windows`) or names from the table in [`.github/ci/rows.sh`](.github/ci/rows.sh), in
+any mix (empty = all); an unknown name fails the run and lists the names. `shellcheck` always runs.
+Such a run is marked `PARTIAL` in its title, in the job names and in the summaries: it does not
+stand in for the whole gate. A new run on a branch cancels the one before it on the same branch.
+
 A pull request to `kcl`, `kklass`, `kkore` or `ktests` runs the same 15 rows:
 that repo's `ci.yml` calls kbool's workflow, which checks out kbool `main` with
 every submodule at kbool's pointers and puts your PR in place of its repo. So a
 change that needs a change in another repo first waits for that one to land.
+A push to `main` of these repos runs nothing there: kbool's own run, on the push that moves
+its pointers, tests them together.
 The checks are named `linux (debian 13)` in kbool and
 `kbool / linux (debian 13)` in a submodule repo.
 

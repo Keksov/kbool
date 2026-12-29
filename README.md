@@ -1,6 +1,6 @@
 # kbool
 
-[![ci](https://github.com/Keksov/kbool/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Keksov/kbool/actions/workflows/ci.yml)
+[![ci](https://github.com/Keksov/kbool/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Keksov/kbool/actions/workflows/ci.yml)
 
 **Status:** 0.2.0 — the API may still change between minor versions (0.x).
 

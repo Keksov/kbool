@@ -17,6 +17,14 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### CI: a run on chosen rows (2026-12-29)
+
+* A manual run of `ci.yml` has an input `rows` beside `suites`: `quick` (five rows), a
+  platform or row names; empty = all, an unknown name is a red run. Such a run is marked
+  PARTIAL in its title, job names and summaries. The rows are a table in `.github/ci/rows.sh`.
+* A push to `main` of a submodule no longer runs the matrix there: kbool's own push tests the
+  same commits. Pull requests to the submodules keep their CI.
+
 ### kfm, a two-panel file manager (2026-12-14 .. 2026-12-25)
 
 * **`bin/kfm`**: a file manager in the style of Midnight Commander on the `fv.*`
