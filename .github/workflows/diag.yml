@@ -1,4 +1,4 @@
-# temporary, branch perf-n8i only: does bash 5.1 lose the timeout of `read -t` when a child ends at that moment
+# temporary, branch perf-n8i only: kfm's copies on bash 5.1, how many stand still, with the fix and without
 name: diag
 on:
   workflow_dispatch:
@@ -7,15 +7,30 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    name: probe ${{ matrix.image }}
+  copies:
+    name: copies ${{ matrix.side }} ${{ matrix.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "bash:5.1.16-alpine3.22", "debian:13", "fedora:44"]
+        include:
+          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 1 }
+          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 2 }
+          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 3 }
+          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 4 }
+          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 5 }
+          - { side: old, ref: e7843eb41debe7170a4db416093c40c1eb77a65a, n: 1 }
+          - { side: old, ref: e7843eb41debe7170a4db416093c40c1eb77a65a, n: 2 }
+          - { side: pre, ref: 27124b56cd84c695a24bb251f1d90c7834cb3e5f, n: 1 }
+          - { side: pre, ref: 27124b56cd84c695a24bb251f1d90c7834cb3e5f, n: 2 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - run: docker run --rm -v "$PWD:/src:ro" "${{ matrix.image }}" bash /src/tools/bench/readt.sh
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: |
+          B="$RUNNER_TEMP/bench"
+          bash tools/bench/prepare.sh "$B" s=kcl@${{ matrix.ref }}
+          chmod -R a+rwX "$B"
+          docker run --rm -v "$PWD:/src:ro" -v "$B:/bench" ubuntu:22.04 bash /src/tools/bench/copies.sh ${{ matrix.side }}
