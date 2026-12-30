@@ -15,15 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 1 }
-          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 2 }
-          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 3 }
-          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 4 }
-          - { side: fix, ref: ea8b5293bfdb960ecfb072fa86807aaf9966394c, n: 5 }
-          - { side: old, ref: e7843eb41debe7170a4db416093c40c1eb77a65a, n: 1 }
-          - { side: old, ref: e7843eb41debe7170a4db416093c40c1eb77a65a, n: 2 }
-          - { side: pre, ref: 27124b56cd84c695a24bb251f1d90c7834cb3e5f, n: 1 }
-          - { side: pre, ref: 27124b56cd84c695a24bb251f1d90c7834cb3e5f, n: 2 }
+          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 1 }
+          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 2 }
+          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 3 }
+          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 4 }
+          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 5 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
