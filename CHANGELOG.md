@@ -36,6 +36,9 @@ point at the change for readers who want the diff.
   idle), [tools/bench/README.md](tools/bench/README.md).
 * **`kproc`**, a new kkore unit for processes by pid; fv.video, kfm and tpipe stand on it. kklass's compiled caches
   are rebuilt once (format 8).
+* **New kcl units out of kfm**, for any script: `tjob` (external tools one after the other in the background, with a
+  staging folder, progress and cancel), `ttreecmp` (is the copy of a tree whole), `tformat` (numbers for people);
+  tpath and tdirectory took the rest.
 * **CI**: the gate's time limit of a suite is 1500 s, 2100 s on the Windows rows
   (it was 900 s).
 
