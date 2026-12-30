@@ -4,7 +4,7 @@
 # fedora). POSIX sh: the image's `sh` is busybox ash or dash. Run as root:
 #   docker run --rm -v "$PWD:/src:ro" -v "$OUT:/out" IMAGE sh /src/.github/ci/linux.sh
 # Installs the package set of tools/vmlab/provision/{apk,apt,dnf}.sh (alpine: its
-# GNU list; apt/dnf: CORE + socat), copies the tree to a non-root user `kb` (the
+# GNU list; apt/dnf: CORE + socat) and the archive tools of kcl/tarchive, copies the tree to a non-root user `kb` (the
 # tests assume a normal user: chmod 000 does not stop root) and runs the gate
 # there. The gate's OUT dir is copied to /out and the exit code is the gate's.
 # A platform setup failure (packages after 5 tries, user, missing tool) exits 5,
@@ -33,14 +33,14 @@ fi
 case $pm in
     apk)
         # apk.sh GNU list, unchanged from L5.0 (bash itself is the image's, /usr/local/bin)
-        PKGS="git coreutils sed grep findutils diffutils gawk procps-ng util-linux perl curl openssl netcat-openbsd socat tzdata"
+        PKGS="git coreutils sed grep findutils diffutils gawk procps-ng util-linux perl curl openssl netcat-openbsd socat tzdata tar 7zip unzip bzip2 xz zstd"
         # shellcheck disable=SC2086
         retry apk add --no-cache $PKGS || fail "apk add failed"
         adduser -D -s /usr/local/bin/bash kb || fail "adduser kb failed"
         ;;
     apt)
         # apt.sh CORE + socat
-        PKGS="bash git coreutils sed grep findutils diffutils gawk procps util-linux perl curl openssl netcat-openbsd tzdata locales socat"
+        PKGS="bash git coreutils sed grep findutils diffutils gawk procps util-linux perl curl openssl netcat-openbsd tzdata locales socat 7zip unzip bzip2 xz-utils zstd"
         export DEBIAN_FRONTEND=noninteractive
         retry apt-get update || fail "apt-get update failed"
         # shellcheck disable=SC2086
@@ -66,7 +66,7 @@ case $pm in
         ;;
     dnf)
         # dnf.sh CORE + socat (the langpacks are in CORE)
-        PKGS="bash git-core coreutils sed grep findutils diffutils gawk procps-ng util-linux perl-interpreter perl-POSIX curl openssl nmap-ncat netcat tzdata glibc-langpack-en glibc-langpack-de glibc-langpack-ru socat"
+        PKGS="bash git-core coreutils sed grep findutils diffutils gawk procps-ng util-linux perl-interpreter perl-POSIX curl openssl nmap-ncat netcat tzdata glibc-langpack-en glibc-langpack-de glibc-langpack-ru socat 7zip unzip bzip2 xz zstd"
         # shellcheck disable=SC2086
         retry dnf install -y $PKGS || fail "dnf install failed"
         useradd -m -s /bin/bash kb || fail "useradd kb failed"
@@ -82,6 +82,7 @@ bash --version | head -1
 if [ -r /etc/os-release ]; then ( . /etc/os-release; echo "$PRETTY_NAME" ); fi
 sh /src/.github/ci/pyprobe.sh
 bash /src/.github/ci/readprobe.sh
+sh /src/.github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd || fail "an archive tool is missing"
 
 set +e
 # GATE_SUITES (docker run -e): the manual run's suites; suites.sh validates them (letters,

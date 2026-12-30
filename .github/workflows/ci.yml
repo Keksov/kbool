@@ -6,7 +6,7 @@
 #           5.3.20 on Alpine (official bash images), debian:13, ubuntu:22.04 (bash 5.1.16 on
 #           glibc), ubuntu:24.04, fedora:44 (system bash). Container rows run .github/ci/linux.sh as root, the gate as user kb.
 #   macos   macos-latest with Homebrew bash: `bsd` (bash only, Apple's BSD tools) and
-#           `gnu` (+ coreutils gnu-sed gawk findutils grep diffutils netcat socat).
+#           `gnu` (+ coreutils gnu-sed gawk findutils grep diffutils netcat socat, the archive tools).
 #   freebsd FreeBSD 15.1 VM (vmactions/freebsd-vm on ubuntu-latest) with pkg bash: `clean`
 #           (bash git curl perl5) and `gnu` (+ the GNU tool set of provision/pkg.sh).
 #   windows windows-latest: `git-bash` (Git for Windows' bash; socat from MSYS2 only
@@ -194,7 +194,7 @@ jobs:
         if: matrix.image == ''
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y gawk netcat-openbsd socat locales
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y gawk netcat-openbsd socat locales 7zip unzip bzip2 xz-utils zstd
           sudo locale-gen en_US.UTF-8 de_DE.UTF-8 ru_RU.UTF-8
           . /etc/os-release; echo "$PRETTY_NAME"
           for t in bash ls od head tail sed awk grep find nc; do
@@ -202,6 +202,7 @@ jobs:
           done
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
+          sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd
 
       - name: gate
         id: gate
@@ -334,6 +335,7 @@ jobs:
           if [ "$GNUBIN" = yes ]; then PATH="$PATH:$(brew --prefix coreutils)/libexec/gnubin"; export PATH; fi
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
+          if [ "$GNUBIN" = yes ]; then sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd; else sh .github/ci/arctools.sh; fi
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
@@ -465,6 +467,10 @@ jobs:
             ws=$(pwd)
             sh .github/ci/pyprobe.sh
             bash .github/ci/readprobe.sh
+            arc=''
+            if [ '${{ matrix.slug }}' = gnu ]; then arc='tar 7z unzip gzip bzip2 xz zstd'; fi
+            # shellcheck disable=SC2086 # words, split on purpose
+            sh .github/ci/arctools.sh $arc || exit 5
             rc=5
             if ! suites=$(sh .github/ci/suites.sh); then
               rc=2
@@ -572,6 +578,7 @@ jobs:
       # The action leaves just its shell wrapper on PATH (no msys64 folder: mixed runtimes
       # break Git-bash, L2.8-o1/L3.5-10). Default `release: true`: a fresh MSYS2 in
       # RUNNER_TEMP, its location in the step output.
+      # And its unzip, through KCL_UNZIP: the runner's Git has none (Git for Windows itself does).
       - name: MSYS2 for socat (git-bash row)
         if: matrix.slug == 'git-bash'
         id: socat
@@ -580,7 +587,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: socat
+          install: socat unzip
 
       - name: gate (git-bash)
         if: matrix.slug == 'git-bash'
@@ -598,9 +605,13 @@ jobs:
           KCL_SOCAT="$(cygpath -u "$M2LOC")/usr/bin/socat.exe"
           if [ ! -x "$KCL_SOCAT" ]; then echo "::error::no socat.exe at $KCL_SOCAT"; exit 5; fi
           export KCL_SOCAT
+          KCL_UNZIP="$(cygpath -u "$M2LOC")/usr/bin/unzip.exe"
+          if [ ! -x "$KCL_UNZIP" ]; then echo "::error::no unzip.exe at $KCL_UNZIP"; exit 5; fi
+          export KCL_UNZIP
           "$GBASH" --version | sed -n 1p
           sh .github/ci/pyprobe.sh
           "$GBASH" .github/ci/readprobe.sh
+          sh .github/ci/arctools.sh tar 7z unzip gzip
           set +e
           "$KCL_SOCAT" -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
@@ -619,7 +630,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: git socat gawk diffutils findutils grep sed curl openssl perl util-linux
+          install: git socat gawk diffutils findutils grep sed curl openssl perl util-linux p7zip unzip bzip2 xz zstd
 
       - name: gate (msys2)
         if: matrix.slug == 'msys2'
@@ -633,6 +644,7 @@ jobs:
           /usr/bin/bash --version | sed -n 1p
           sh .github/ci/pyprobe.sh
           /usr/bin/bash .github/ci/readprobe.sh
+          sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd
           set +e
           socat -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
@@ -644,14 +656,14 @@ jobs:
           fi
           sh .github/ci/verdict.sh "$OUT" "$rc" "$NAME"
 
-      # cygwin row: Cygwin's base packages + git, netcat (OpenBSD nc), openssl. Not on the
+      # cygwin row: Cygwin's base packages + git, netcat (OpenBSD nc), openssl, the archive tools. Not on the
       # system PATH: the Git-bash steps of this job must not pick up Cygwin's tools.
       - name: Cygwin (cygwin row)
         if: matrix.slug == 'cygwin'
         id: cyg
         uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7
         with:
-          packages: git netcat openssl
+          packages: git netcat openssl p7zip unzip bzip2 xz zstd
           add-to-path: false
 
       # started from Git-bash (as on the maintainer's machine); cygwin.sh sets a Cygwin-only PATH

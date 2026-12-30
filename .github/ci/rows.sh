@@ -41,9 +41,9 @@ linux|ubuntu-2204|ubuntu 22.04|image=ubuntu:22.04
 linux|ubuntu-2404|ubuntu 24.04|image=ubuntu:24.04
 linux|fedora-44|fedora 44|image=fedora:44
 macos|bsd|bsd tools, brew bash|brew=bash|gnubin=no
-macos|gnu|gnu tools, brew bash|brew=bash coreutils gnu-sed gawk findutils grep diffutils netcat socat|gnubin=yes
+macos|gnu|gnu tools, brew bash|brew=bash coreutils gnu-sed gawk findutils grep diffutils netcat socat gnu-tar sevenzip xz zstd|gnubin=yes
 freebsd|clean|clean, pkg bash|pkgs=bash git curl perl5
-freebsd|gnu|gnu, pkg bash|pkgs=bash git curl perl5 coreutils gsed gawk findutils gnugrep diffutils netcat socat
+freebsd|gnu|gnu, pkg bash|pkgs=bash git curl perl5 coreutils gsed gawk findutils gnugrep diffutils netcat socat gtar 7-zip
 windows|git-bash|git-bash
 windows|msys2|msys2
 windows|cygwin|cygwin'
