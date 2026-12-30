@@ -1,4 +1,4 @@
-# temporary, branch perf-n8i only: fm.down on alpine with bash 5.1, the new kcl slower than the old
+# temporary, branch perf-n8i only: does bash 5.1 lose the timeout of `read -t` when a child ends at that moment
 name: diag
 on:
   workflow_dispatch:
@@ -7,17 +7,15 @@ on:
 permissions:
   contents: read
 jobs:
-  musl:
+  probe:
+    name: probe ${{ matrix.image }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "bash:5.1.16-alpine3.22", "debian:13", "fedora:44"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: recursive
-          persist-credentials: false
-      - name: measure
-        run: |
-          B="$RUNNER_TEMP/bench"
-          bash tools/bench/prepare.sh "$B" cur=pointer pre=kcl@27124b56cd84c695a24bb251f1d90c7834cb3e5f
-          chmod -R a+rwX "$B"
-          docker run --rm --cap-add SYS_PTRACE --security-opt seccomp=unconfined -v "$PWD:/src:ro" -v "$B:/bench" bash:5.1.16-alpine3.22 bash /src/tools/bench/musl.sh
+        with: { persist-credentials: false }
+      - run: docker run --rm -v "$PWD:/src:ro" "${{ matrix.image }}" bash /src/tools/bench/readt.sh
