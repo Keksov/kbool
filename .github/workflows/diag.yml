@@ -1,4 +1,4 @@
-# temporary, branch perf-n8i only: kfm's copies on bash 5.1, how many stand still, with the fix and without
+# temporary, branch perf-n8k only: kfm's copies on bash 5.1, how many stand still, with the fix and without
 name: diag
 on:
   workflow_dispatch:
@@ -15,11 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 1 }
-          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 2 }
-          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 3 }
-          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 4 }
-          - { side: fix, ref: 36d778448b61574a45cbda8d4ba2d2ac5c727e37, n: 5 }
+          - { side: fix, ref: 87898408ed517ea274ae2c278d2810ca797408a1, n: 1 }
+          - { side: fix, ref: 87898408ed517ea274ae2c278d2810ca797408a1, n: 2 }
+          - { side: fix, ref: 87898408ed517ea274ae2c278d2810ca797408a1, n: 3 }
+          - { side: fix, ref: 87898408ed517ea274ae2c278d2810ca797408a1, n: 4 }
+          - { side: fix, ref: 87898408ed517ea274ae2c278d2810ca797408a1, n: 5 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,3 +30,14 @@ jobs:
           bash tools/bench/prepare.sh "$B" s=kcl@${{ matrix.ref }}
           chmod -R a+rwX "$B"
           docker run --rm -v "$PWD:/src:ro" -v "$B:/bench" ubuntu:22.04 bash /src/tools/bench/copies.sh ${{ matrix.side }}
+  guard:
+    name: guard and mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: git -C kcl fetch -q origin 87898408ed517ea274ae2c278d2810ca797408a1 && git -C kcl checkout -q 87898408ed517ea274ae2c278d2810ca797408a1
+      - run: docker run --rm -v "$PWD:/src:ro" ubuntu:22.04 bash /src/tools/bench/guardmut.sh
