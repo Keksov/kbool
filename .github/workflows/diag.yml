@@ -1,4 +1,4 @@
-# temporary, branch perf-n8l only: reads that lose their timeout on bash 5.1, under tjob.guard
+# temporary, branch perf-n8p only: tjob's tests on Git-bash again and again, before and after the guard
 name: diag
 on:
   workflow_dispatch:
@@ -7,17 +7,31 @@ on:
 permissions:
   contents: read
 jobs:
-  probe:
-    name: probe ${{ matrix.image }} ${{ matrix.n }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+  tjob:
+    name: tjob ${{ matrix.side }} ${{ matrix.n }}
+    runs-on: windows-latest
+    timeout-minutes: 75
+    defaults: { run: { shell: bash } }
     strategy:
       fail-fast: false
       matrix:
-        image: ["ubuntu:22.04", "bash:5.1.16-alpine3.22"]
-        n: [1, 2]
+        side: [new, old]
+        n: [1, 2, 3, 4]
     steps:
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: recursive, persist-credentials: false }
-      - run: git -C kcl fetch -q origin 87898408ed517ea274ae2c278d2810ca797408a1 && git -C kcl checkout -q 87898408ed517ea274ae2c278d2810ca797408a1
-      - run: docker run --rm -v "$PWD:/src:ro" "${{ matrix.image }}" bash /src/tools/bench/readt2.sh
+      - run: |
+          k=e59606b7; if [[ ${{ matrix.side }} == old ]]; then k=e7843eb; fi
+          git -C kcl fetch -q origin perf-n8a && git -C kcl checkout -q "$k" && git -C kcl log --oneline -1
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools/bench/hog.ps1 > "$RUNNER_TEMP/hog.txt" 2>&1 &
+          h=$!
+          unset MSYSTEM
+          r=0; timeout 3900 bash ktests/tools/gate.sh --repeat 40 --out "$(cygpath -u "$RUNNER_TEMP")/gate" kcl/tjob </dev/null || r=$?
+          echo "GATE rc $r"
+          kill $h || true
+          tr -d '\000' < "$RUNNER_TEMP/hog.txt" > "$RUNNER_TEMP/gate/hog.txt" || true
+          exit 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with: { name: "tjob-${{ matrix.side }}-${{ matrix.n }}", path: "${{ runner.temp }}/gate", if-no-files-found: ignore }
