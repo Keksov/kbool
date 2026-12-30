@@ -127,7 +127,8 @@ The `kfm` group (14 requests, about 1 minute) asks for the keys of `bin/kfm`, th
 two-panel file manager, that the other groups do not ask for: `Ctrl+S`,
 `Ctrl+O`, `Ctrl+U`, `Ctrl+R`, `Ctrl+X`, `Ctrl+L`, `Ctrl+D`, `Alt+.`, `Alt+Enter`,
 `Alt+P`, `Alt+N` and `+`, `-`, `*` on the main keyboard. `Shift+F4`, `Shift+F6` and
-`Ctrl+PageUp` / `Ctrl+PageDown` are in `fkeys` and `nav`. To ask only for these:
+`Ctrl+PageUp` / `Ctrl+PageDown` are in `fkeys` and `nav`, `Alt+Down` in `arrows`.
+To ask only for these:
 `bash tools/termcheck/termcheck.sh --only kfm`. If `Ctrl+S` stops the screen,
 press `Ctrl+Q`. If `Alt+Enter` goes full screen, press it again.
 

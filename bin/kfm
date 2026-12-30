@@ -80,6 +80,7 @@ if [[ ${1-} == --help ]]; then
         '  Tab            the other panel' \
         '  F1             the list of all keys' \
         '  Ctrl+D         the bookmarks: go to a folder of the list, add this one, edit it' \
+        '  Alt+Down       the places the panel has shown: go to one (also in the menu)' \
         '  F9             the menu (the panels'"'"' settings are there; Options: the programs)' \
         '  F3, F4         view / edit the file: the programs set in F9, Options (in the' \
         '                 settings file programs.viewer / programs.editor), else $PAGER or' \
