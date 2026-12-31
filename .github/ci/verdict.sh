@@ -16,6 +16,7 @@
 #                           install, user, missing bash, docker pull), 124
 #                           timeout, and 3|4 WITHOUT a __GATE__ line (an ENV
 #                           that is the whole setup, not a verdict)
+# A part of a split row (GATE_PART) in which a suite ran no test is red too: exit 6.
 set -u
 
 out=${1:-}
@@ -26,6 +27,11 @@ sum=${GITHUB_STEP_SUMMARY:-/dev/null}
 
 line=
 [ -n "$out" ] && [ -f "$prog" ] && line=$(grep -h '^__GATE__' "$prog" 2>/dev/null | tail -1)
+
+if [ -n "${GATE_PART:-}" ]; then
+    echo "part $GATE_PART: $(sh "$(dirname "$0")/suites.sh" 2>&1)"
+    case $rc in 0 | 3 | 4) sh "$(dirname "$0")/parts.sh" ran "$out" || rc=6 ;; esac
+fi
 
 case $rc in
     '' | *[!0-9]*) verdict="red (exit code '$rc' is not a number)"; rc=1; mapped=1 ;;

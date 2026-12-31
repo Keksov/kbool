@@ -6,11 +6,16 @@
 #   linux=[{"name":"debian 13","slug":"debian-13","image":"debian:13"}]
 #   macos=[]            (no row of this platform: its job is skipped)
 #   freebsd=... windows=...
+#   split=              (or `linux-debian-13:2 windows-git-bash:4`: rows and their parts)
+# A PARTIAL run of at most five rows splits its long rows into parts, a job each
+# (parts.sh says how many): an entry per part, with "part":"2/4" and "tag":"-2of4". More
+# rows would only wait for each other: GitHub runs 20 jobs of an account at once, 5 on macOS.
 #
 # GATE_ROWS: words split on spaces and commas, any mix of
 #   <platform>-<slug>   one row (linux-debian-13, macos-bsd, windows-git-bash: the
 #                       name of the row's artifact without `gate-`)
 #   linux | macos | freebsd | windows    every row of the platform
+#   stage               the four rows of STAGE below: a stage of the work closes on them
 #   quick               the five rows of QUICK below: a check between two commits
 #   all, or nothing     every row
 # An unknown word: exit 2, a message with every name on stderr, nothing on stdout.
@@ -25,7 +30,8 @@ set -uf
 
 # the oldest and a current bash on Linux (musl and glibc), Apple's tools, and the two
 # Windows runtimes people use
-QUICK='linux-debian-13 linux-alpine-51 macos-bsd windows-git-bash windows-msys2'
+STAGE='linux-debian-13 linux-alpine-51 macos-bsd windows-git-bash'
+QUICK="$STAGE windows-msys2"
 
 # platform|slug|name|key=value|...
 # The names are the required checks of the branch rules ("linux (debian 13)"): renaming
@@ -65,6 +71,7 @@ for w in ${GATE_ROWS:-}; do
     case $w in
         '') continue ;;
         all) want="$want$names" ;;
+        stage) want="$want$STAGE " ;;
         quick) want="$want$QUICK " ;;
         linux | macos | freebsd | windows)
             for n in $names; do
@@ -74,14 +81,24 @@ for w in ${GATE_ROWS:-}; do
             case $names in
                 *" $w "*) want="$want$w " ;;
                 *)
-                    echo "rows.sh: no row '$w'. Rows: quick (= $QUICK), linux, macos, freebsd, windows, or one of:$names" >&2
+                    echo "rows.sh: no row '$w'. Rows: stage (= $STAGE), quick (the same and windows-msys2), linux, macos, freebsd, windows, or one of:$names" >&2
                     exit 2 ;;
             esac ;;
     esac
 done
 [ "$want" != ' ' ] || want=$names
 
-linux='' macos='' freebsd='' windows=''
+# may this run be split?
+here=$(dirname "$0")
+nrows=0
+IFS=' '
+for n in $names; do
+    case $want in *" $n "*) nrows=$((nrows + 1)) ;; esac
+done
+cut=''
+if [ "$nrows" -le 5 ] && [ -n "$(sh "$here/partial.sh")" ]; then cut=yes; fi
+
+linux='' macos='' freebsd='' windows='' split='' any=''
 IFS=$nl
 for row in $TABLE; do
     platform=${row%%|*}
@@ -95,12 +112,22 @@ for row in $TABLE; do
         kv=${rest%%|*}
         json="$json,\"${kv%%=*}\":\"${kv#*=}\""
     done
-    json="$json}"
-    case $platform in
-        linux) linux="$linux${linux:+,}$json" ;;
-        macos) macos="$macos${macos:+,}$json" ;;
-        freebsd) freebsd="$freebsd${freebsd:+,}$json" ;;
-        windows) windows="$windows${windows:+,}$json" ;;
-    esac
+    parts=1
+    if [ -n "$cut" ]; then parts=$(sh "$here/parts.sh" count "$platform") || exit 2; fi
+    split="$split${split:+ }$platform-$slug:$parts"
+    if [ "$parts" -gt 1 ]; then any=yes; fi
+    i=0
+    while [ "$i" -lt "$parts" ]; do
+        i=$((i + 1))
+        entry="$json}"
+        if [ "$parts" -gt 1 ]; then entry="$json,\"part\":\"$i/$parts\",\"tag\":\"-${i}of$parts\"}"; fi
+        case $platform in
+            linux) linux="$linux${linux:+,}$entry" ;;
+            macos) macos="$macos${macos:+,}$entry" ;;
+            freebsd) freebsd="$freebsd${freebsd:+,}$entry" ;;
+            windows) windows="$windows${windows:+,}$entry" ;;
+        esac
+    done
 done
-printf '%s\n' "linux=[$linux]" "macos=[$macos]" "freebsd=[$freebsd]" "windows=[$windows]"
+[ -n "$any" ] || split=''
+printf '%s\n' "linux=[$linux]" "macos=[$macos]" "freebsd=[$freebsd]" "windows=[$windows]" "split=$split"

@@ -17,6 +17,14 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### CI: long rows in parts (2026-12-31)
+
+* A manual run of at most five rows splits a long row into two to four jobs, by measured
+  times; `kcl/fv.fm` is cut by its test files. A last job, `parts`, checks that every suite and
+  test file ran exactly once. `rows=stage` names the four rows a stage of the work closes on.
+  The whole run (push, pull request, no inputs) is as before.
+* More time for the rows: Windows 180 minutes a job and 3000 s a suite, Linux 120 and 2100.
+
 ### CI: a run on chosen rows (2026-12-29)
 
 * A manual run of `ci.yml` has an input `rows` beside `suites`: `quick` (five rows), a

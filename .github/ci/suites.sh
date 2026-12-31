@@ -7,6 +7,8 @@
 # nothing printed) on a word that is no plain suite id: letters, digits and
 # `_ . / -` only, not starting with `-` (no gate.sh option slips in); gate.sh
 # itself refuses an unknown suite before anything runs.
+# GATE_PART (`windows:2/4`: this job is a part of a split row): only this part's words,
+# from parts.sh; they can end in `-- -n 1,4,7`.
 #
 # A run whose words are not exactly `all` is a PARTIAL gate: verdict.sh says so
 # in the job summary and as a warning. It is a quick intermediate check only,
@@ -25,4 +27,7 @@ for w in $s; do
     out="$out${out:+ }$w"
 done
 [ -n "$out" ] || out=all
+if [ -n "${GATE_PART:-}" ]; then
+    out=$(sh "$(dirname "$0")/parts.sh" args "$GATE_PART") || exit 2
+fi
 printf '%s\n' "$out"

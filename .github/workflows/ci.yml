@@ -19,7 +19,10 @@
 # A manual run can take less, for a check between two commits:
 #   gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl kcl/tpath"
 # `rows`: quick (five rows), a platform, row names (linux-debian-13), empty = all; an unknown
-# name fails the job `rows` and nothing else runs. With `rows` or `suites` the run is a PARTIAL
+# name fails the job `rows` and nothing else runs. `stage` is quick without msys2: a stage of
+# the work closes on it. A partial run of at most five rows splits its long rows into parts, a
+# job each (.github/ci/parts.sh), and the job `parts` adds them up: every suite and every test
+# file once, or it is red. With `rows` or `suites` the run is a PARTIAL
 # gate: its title, job names, summaries and a warning say so, and the changed job names keep it
 # from passing for the required checks of a pull request on the same commit.
 # Verdicts (.github/ci/verdict.sh): PASS = green; FLAKY (exit 4) and ENV (exit 3) are
@@ -49,7 +52,7 @@ on:
         type: string
         default: ""
       rows:
-        description: "matrix rows, space or comma separated: `quick` (linux-debian-13 linux-alpine-51 macos-bsd windows-git-bash windows-msys2), a platform (linux macos freebsd windows) or row names (.github/ci/rows.sh); empty = all. Fewer rows are a PARTIAL gate"
+        description: "matrix rows, space or comma separated: `stage` (linux-debian-13 linux-alpine-51 macos-bsd windows-git-bash), `quick` (the same and windows-msys2), a platform (linux macos freebsd windows) or row names (.github/ci/rows.sh); empty = all. Fewer rows are a PARTIAL gate"
         type: string
         default: ""
   workflow_call:
@@ -91,6 +94,7 @@ jobs:
       freebsd: ${{ steps.rows.outputs.freebsd }}
       windows: ${{ steps.rows.outputs.windows }}
       partial: ${{ steps.rows.outputs.partial }}
+      split: ${{ steps.rows.outputs.split }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,13 +152,15 @@ jobs:
   linux:
     needs: rows
     if: needs.rows.outputs.linux != '[]'
-    name: linux (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
+    name: linux (${{ matrix.name }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.rows.outputs.linux) }}
+    env:
+      GATE_PART: ${{ matrix.part && format('linux:{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -232,7 +238,7 @@ jobs:
               n=$((n + 1)); echo "docker pull $IMAGE: retry $n/3"; sleep 5
             done
             if [ "$rc" -eq 0 ]; then
-              docker run --rm -e GATE_SUITES -v "$PWD:/src:ro" -v "$out:/out" "$IMAGE" sh /src/.github/ci/linux.sh
+              docker run --rm -e GATE_SUITES -e GATE_PART -v "$PWD:/src:ro" -v "$out:/out" "$IMAGE" sh /src/.github/ci/linux.sh
               rc=$?
             fi
           fi
@@ -242,7 +248,7 @@ jobs:
         if: always() && steps.gate.outputs.out != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-linux-${{ matrix.slug }}
+          name: gate-linux-${{ matrix.slug }}${{ matrix.tag }}
           path: ${{ steps.gate.outputs.out }}
           retention-days: 14
           if-no-files-found: warn
@@ -250,13 +256,15 @@ jobs:
   macos:
     needs: rows
     if: needs.rows.outputs.macos != '[]'
-    name: macos (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
+    name: macos (${{ matrix.name }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: macos-latest
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.rows.outputs.macos) }}
+    env:
+      GATE_PART: ${{ matrix.part && format('macos:{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -373,7 +381,7 @@ jobs:
         if: always() && steps.gate.outputs.out != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-macos-${{ matrix.slug }}
+          name: gate-macos-${{ matrix.slug }}${{ matrix.tag }}
           path: ${{ steps.gate.outputs.out }}
           retention-days: 14
           if-no-files-found: warn
@@ -381,13 +389,15 @@ jobs:
   freebsd:
     needs: rows
     if: needs.rows.outputs.freebsd != '[]'
-    name: freebsd (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
+    name: freebsd (${{ matrix.name }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.rows.outputs.freebsd) }}
+    env:
+      GATE_PART: ${{ matrix.part && format('freebsd:{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -433,7 +443,7 @@ jobs:
           usesh: true
           sync: rsync
           copyback: true
-          envs: "GATE_SUITES"
+          envs: "GATE_SUITES GATE_PART"
           prepare: |
             retry() {
               n=1
@@ -501,7 +511,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-freebsd-${{ matrix.slug }}
+          name: gate-freebsd-${{ matrix.slug }}${{ matrix.tag }}
           path: gate-out
           retention-days: 14
           if-no-files-found: warn
@@ -510,13 +520,15 @@ jobs:
     # the gate's --timeout is 3000 here (Linux 2100, macOS and FreeBSD 1500): kcl/fv.fm took 1350-2010 s on these runners
     needs: rows
     if: needs.rows.outputs.windows != '[]'
-    name: windows (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
+    name: windows (${{ matrix.name }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: windows-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.rows.outputs.windows) }}
+    env:
+      GATE_PART: ${{ matrix.part && format('windows:{0}', matrix.part) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -691,7 +703,37 @@ jobs:
         if: always() && steps.out.outputs.out != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gate-windows-${{ matrix.slug }}
+          name: gate-windows-${{ matrix.slug }}${{ matrix.tag }}
           path: ${{ steps.out.outputs.out }}
           retention-days: 14
           if-no-files-found: warn
+
+  # a split run only: are all parts there, and was every suite and test file run once?
+  parts:
+    needs: [rows, linux, macos, freebsd, windows]
+    if: ${{ !cancelled() && needs.rows.outputs.split != '' }}
+    name: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gate-*
+          path: ${{ runner.temp }}/parts
+
+      - name: sum
+        env:
+          SPLIT: ${{ needs.rows.outputs.split }}
+        run: |
+          rc=0
+          # shellcheck disable=SC2086 # ROW:N words, split on purpose
+          sh .github/ci/parts.sh sum "$RUNNER_TEMP/parts" $SPLIT > "$RUNNER_TEMP/sum" || rc=$?
+          { echo '### the parts, added up'; sed 's/^/* /' "$RUNNER_TEMP/sum"; } >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/sum"
+          sed -n '/: RED;/s/^/::error::/p' "$RUNNER_TEMP/sum"
+          exit "$rc"

@@ -136,12 +136,18 @@ A manual run can take less, for a check between two commits:
 gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl kcl/tpath"
 ```
 
-`suites` are the gate's suites (empty = all). `rows` is `quick` (`linux-debian-13`,
-`linux-alpine-51`, `macos-bsd`, `windows-git-bash`, `windows-msys2`), a platform (`linux`, `macos`,
+`suites` are the gate's suites (empty = all). `rows` is `stage` (`linux-debian-13`,
+`linux-alpine-51`, `macos-bsd`, `windows-git-bash`), `quick` (the same and `windows-msys2`), a platform (`linux`, `macos`,
 `freebsd`, `windows`) or names from the table in [`.github/ci/rows.sh`](.github/ci/rows.sh), in
 any mix (empty = all); an unknown name fails the run and lists the names. `shellcheck` always runs.
 Such a run is marked `PARTIAL` in its title, in the job names and in the summaries: it does not
 stand in for the whole gate. A new run on a branch cancels the one before it on the same branch.
+
+A manual run of at most five rows splits a long row into parts, a job each (`windows (git-bash,
+part 2/4) PARTIAL`, artifact `gate-windows-git-bash-2of4`); `kcl/fv.fm` can be cut by its test
+files. The job `parts` adds them up, a line per row, and is red when a part is missing or a suite
+or test file did not run exactly once. [`.github/ci/parts.sh`](.github/ci/parts.sh) makes the plan
+from a table of measured times: a suite that has become slow is worth a new number there.
 
 A pull request to `kcl`, `kklass`, `kkore` or `ktests` runs the same 15 rows:
 that repo's `ci.yml` calls kbool's workflow, which checks out kbool `main` with

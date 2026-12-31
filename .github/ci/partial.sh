@@ -5,7 +5,7 @@
 # input that is not `all` (GATE_ROWS, rows.sh). Partial by what was asked for, not by
 # counting: a list that happens to name every row is still one.
 set -f
-suites=$(sh "$(dirname "$0")/suites.sh" 2>/dev/null) || suites="(invalid: ${GATE_SUITES:-})"
+suites=$(GATE_PART='' sh "$(dirname "$0")/suites.sh" 2>/dev/null) || suites="(invalid: ${GATE_SUITES:-})"
 rows=
 IFS=' ,'
 for w in ${GATE_ROWS:-}; do
