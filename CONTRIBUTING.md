@@ -130,6 +130,12 @@ clean today, so a finding is new code bringing back a known bug pattern —
 run it locally with `bash .github/ci/shellcheck.sh` (`SHELLCHECK=path` if it
 is not on `PATH`).
 
+A push to `main` of a commit on which a whole manual run is green already tests nothing again:
+the job `rows` finds that run ([`.github/ci/tested.sh`](.github/ci/tested.sh)) and the summary
+links to it. The commit keeps that run's checks. After any other run (another commit, `PARTIAL`,
+red, cancelled, unfinished), and when GitHub's answer cannot be read, the push tests everything.
+To test such a commit again, start a manual run: it never skips.
+
 A manual run can take less, for a check between two commits:
 
 ```
@@ -139,7 +145,7 @@ gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl
 `suites` are the gate's suites (empty = all). `rows` is `stage` (`linux-debian-13`,
 `linux-alpine-51`, `macos-bsd`, `windows-git-bash`), `quick` (the same and `windows-msys2`), a platform (`linux`, `macos`,
 `freebsd`, `windows`) or names from the table in [`.github/ci/rows.sh`](.github/ci/rows.sh), in
-any mix (empty = all); an unknown name fails the run and lists the names. `shellcheck` always runs.
+any mix (empty = all); an unknown name fails the run and lists the names. `shellcheck` runs whatever the rows.
 Such a run is marked `PARTIAL` in its title, in the job names and in the summaries: it does not
 stand in for the whole gate. A new run on a branch cancels the one before it on the same branch.
 

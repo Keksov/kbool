@@ -17,6 +17,12 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### CI: no second run for a tested commit (2027-01-01)
+
+* A push to `main` of a commit on which a whole manual run of `ci.yml` is green already ends in
+  about a minute and links to that run in its summary. In any doubt it tests everything, as
+  before. Pull requests and manual runs are as before.
+
 ### CI: long rows in parts (2026-12-31)
 
 * A manual run of at most five rows splits a long row into two to four jobs, by measured

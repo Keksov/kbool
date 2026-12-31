@@ -16,6 +16,10 @@
 #           that are clean today; no gate). Runs whatever rows are chosen.
 # When: a push to main and a pull request get everything. A push to a submodule's main runs
 # nothing there: kbool's push that follows it tests the same set of commits.
+# One exception: a push to main of a commit on which a whole run by hand is green already
+# tests nothing again. The job `rows` finds that run (.github/ci/tested.sh), names it in the
+# summary and leaves the matrices empty; the commit keeps the checks of the run it relies on.
+# In any doubt the push tests everything, and so does a run by hand, always.
 # A manual run can take less, for a check between two commits:
 #   gh workflow run ci.yml -R Keksov/kbool --ref BRANCH -f rows=quick -f suites="kcl kcl/tpath"
 # `rows`: quick (five rows), a platform, row names (linux-debian-13), empty = all; an unknown
@@ -95,6 +99,7 @@ jobs:
       windows: ${{ steps.rows.outputs.windows }}
       partial: ${{ steps.rows.outputs.partial }}
       split: ${{ steps.rows.outputs.split }}
+      tested: ${{ steps.tested.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,9 +108,37 @@ jobs:
           sparse-checkout: .github/ci
           persist-credentials: false
 
+      # a push only: the whole gate may be green on this commit already. No `actions` right
+      # here or above: the submodules' calls would not start (tested.sh says why)
+      - name: tested already?
+        id: tested
+        if: github.event_name == 'push' && inputs.component == ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(sh .github/ci/tested.sh 2> "$RUNNER_TEMP/why") || run=
+          cat "$RUNNER_TEMP/why"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          {
+            if [ -n "$run" ]; then
+              echo "### Nothing is tested again: the whole gate is green on this commit"
+              echo "The run this one relies on: $run"
+            else
+              echo "### Everything is tested"
+              sed 's/^/* /' "$RUNNER_TEMP/why"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: rows
         id: rows
+        env:
+          TESTED: ${{ steps.tested.outputs.run }}
         run: |
+          if [ -n "$TESTED" ]; then
+            printf '%s\n' 'linux=[]' 'macos=[]' 'freebsd=[]' 'windows=[]' | tee -a "$GITHUB_OUTPUT"
+            exit 0
+          fi
           fail() { echo "::error::$(cat "$RUNNER_TEMP/err")"; exit 2; }
           suites=$(sh .github/ci/suites.sh 2> "$RUNNER_TEMP/err") || fail
           rows=$(sh .github/ci/rows.sh 2> "$RUNNER_TEMP/err") || fail
@@ -117,6 +150,8 @@ jobs:
   # ShellCheck as a guard, not a lint: only checks that are clean today
   # (.github/ci/shellcheck.sh says which and why); ShellCheck pinned by version and hash
   lint:
+    needs: rows
+    if: ${{ !cancelled() && needs.rows.outputs.tested == '' }}
     name: shellcheck
     runs-on: ubuntu-latest
     timeout-minutes: 15
