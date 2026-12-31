@@ -113,7 +113,7 @@ for row in $TABLE; do
         json="$json,\"${kv%%=*}\":\"${kv#*=}\""
     done
     parts=1
-    if [ -n "$cut" ]; then parts=$(sh "$here/parts.sh" count "$platform") || exit 2; fi
+    if [ -n "$cut" ]; then parts=$(sh "$here/parts.sh" count "$platform-$slug") || exit 2; fi
     split="$split${split:+ }$platform-$slug:$parts"
     if [ "$parts" -gt 1 ]; then any=yes; fi
     i=0

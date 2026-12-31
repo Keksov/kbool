@@ -3,7 +3,7 @@
 # (POSIX sh and awk: every platform of ci.yml runs it). Only a PARTIAL run of at most
 # five rows is split (rows.sh); the whole gate never is.
 #
-#   parts.sh count PLATFORM       how many parts a row gets (rows.sh asks)
+#   parts.sh count PLATFORM-SLUG  how many parts a row gets (rows.sh asks)
 #   parts.sh args PLATFORM:I/N    the gate's words for part I of N (suites.sh asks, for
 #                                 GATE_PART): suites, or one suite and `-- -n 1,4,7`
 #   parts.sh ran OUT              rc 1 when a cell of the gate's OUT dir ran no test (verdict.sh)
@@ -26,6 +26,7 @@ TARGET=1500
 # suite|seconds on Windows|elsewhere: the slowest of some runs (December 2026; Alpine 5.1
 # is the slow one of the others). They only balance the parts: a wrong number makes a run
 # longer, never leaves a test out. A suite that is not here counts as the last line.
+# The rows but Windows and Alpine 5.1 need about 65 % of the second number (count).
 WEIGHTS='kcl/fv.fm|2010|1320
 kcl|880|910
 kcl/fv.fm/fileops|750|220
@@ -34,6 +35,7 @@ ktests|410|90
 kcl/fv.dlg|380|215
 kcl/tarchive|380|65
 kkore|225|190
+kcl/fv.fmarc|310|95
 kcl/fv.views|180|120
 kcl/fv.video|155|90
 kcl/fv.serve|130|90
@@ -147,7 +149,8 @@ plan() {
 case ${1:-} in
     count)
         ids=$(resolve "$(printf '%s\n' "$WEIGHTS" | sed -e 's/|.*//' -e '/^\*$/d')" lax) || exit 2
-        printf '%s\n' "$ids" | plan "$2" 0 0 ;;
+        case $2 in windows-* | linux-alpine-51) ;; *) TARGET=$((TARGET * 100 / 65)) ;; esac
+        printf '%s\n' "$ids" | plan "${2%%-*}" 0 0 ;;
     args)
         case ${2:-} in [a-z]*:[1-9]/[1-9]) ;; *) die "'${2:-}' is no PLATFORM:I/N" ;; esac
         x=${2#*:}
@@ -189,7 +192,8 @@ case ${1:-} in
                 case $v in PASS | FLAKY | ENV) ;; *) bad="$bad; part $i of $n is $v" ;; esac
                 e=$(sh "$0" ran "$a") || bad="$bad; part $i of $n: $e"
                 cells="$cells$(sed 1d "$a/cells.tsv" | sed "s/^/$i	/")$nl"
-                l=$(tr '\n' ' ' < "$a/argv.txt" | sed -n 's/.* -- -n \([0-9,]*\).*/\1/p')
+                # (the gate quotes its words for a shell: 1\,3\,5)
+                l=$(tr -d '\\' < "$a/argv.txt" | tr '\n' ' ' | sed -n 's/.* -- -n \([0-9,]*\).*/\1/p')
                 s=$(sed 1d "$a/cells.tsv" | cut -f 6)
                 if [ -n "$l" ]; then
                     [ "$s" = "$CUT" ] || bad="$bad; part $i of $n: a selection of files for $s"
