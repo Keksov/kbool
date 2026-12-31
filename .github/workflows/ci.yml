@@ -150,7 +150,7 @@ jobs:
     if: needs.rows.outputs.linux != '[]'
     name: linux (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -217,7 +217,7 @@ jobs:
           if [ -z "$IMAGE" ]; then
             if suites=$(sh .github/ci/suites.sh); then
               # shellcheck disable=SC2086 # suites: validated words, split on purpose
-              bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 1500 $suites
+              bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 2100 $suites
               rc=$?
             else
               rc=2
@@ -507,12 +507,12 @@ jobs:
           if-no-files-found: warn
 
   windows:
-    # the gate's --timeout is 2100 here (1500 elsewhere): kcl/fv.fm took 700-1250 s on these runners
+    # the gate's --timeout is 3000 here (Linux 2100, macOS and FreeBSD 1500): kcl/fv.fm took 1350-2010 s on these runners
     needs: rows
     if: needs.rows.outputs.windows != '[]'
     name: windows (${{ matrix.name }})${{ needs.rows.outputs.partial && ' PARTIAL' || '' }}
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -616,7 +616,7 @@ jobs:
           "$KCL_SOCAT" -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
-            "$GBASH" ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
+            "$GBASH" ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 3000 $suites
             rc=$?
           else
             rc=2
@@ -649,7 +649,7 @@ jobs:
           socat -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
-            /usr/bin/bash ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 2100 $suites
+            /usr/bin/bash ktests/tools/gate.sh --out "$OUT" --rerun-failed 1 --timeout 3000 $suites
             rc=$?
           else
             rc=2
