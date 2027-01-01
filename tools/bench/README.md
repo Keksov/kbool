@@ -484,6 +484,11 @@ N.
 | `fm.sort.size.10k` | the order by size in the panel of 10,000 files. kfm has no key of its own for it, only its menu: F9 Down s minus F9 Down Esc |
 | `fm.copy.1k`, `.10k` | F5, Enter on a folder of 10 x 100 (100 x 100) files of 0-1023 bytes, to the panels read again; not 10k on the Windows runtimes |
 | `fm.copy.1k.cp`, `.10k.cp` | `cp -r` of the same folder, the mean of one before kfm's copy and one after it; an untimed `cp -r` comes first, so that all three read files that were read before |
+| `fm.arc.open.zip.1k`, `.zip.10k`, `.tgz.1k` | Enter on an archive of that many files to the painted panel: one open, after an untimed one |
+| `fm.arc.open.zip.1k.first` | the first archive since kfm's start: its plugin and the archive unit are loaded as well |
+| `fm.arc.out.tgz`, `.zip` | F5, Enter on a file of 20,000 bytes in an archive of 50 such (1 MB), to the panels read again: unpacked, compared, in its place |
+| `fm.arc.in.tgz`, `.zip` | F5, Enter: a 51st file into that archive, which is written anew and tested |
+| `fm.arc.move.tgz` | F6, Enter: the file out of it, and deleted there |
 | `fm.idle.cpu` | kfm's own CPU time (`times`) per 10 s without a key |
 
 The derived rows: the first frame minus the bare bash (kfm's own cost), the start
@@ -501,8 +506,15 @@ it timed did not happen, a time came out below that of a Run without the action,
 a message box opened, something came on stderr: no rows, a message, rc 3 (a `!!` line in the report). A side without kfm, or with one too old for a
 case: `-` and a note.
 
+The `fm.arc` rows need what kfm needs for the archive, and a note says what is not there: GNU tar and gzip for
+a tar.gz, 7-Zip for a change of a zip, 7-Zip or unzip to unpack one; a zip is opened without either. Of the runners'
+rows the containers have mostly no 7-Zip. The archives are made once per case, before anything is timed: the
+zips by the script itself (stored, not packed), the tar.gz by the tar that kfm takes. Each of the copies
+is done twice, each time on a fresh copy of the archive just opened, and the second is timed; then the file that came out is
+compared, and the archive has to have the file, or not, and as many others as before.
+
 What the numbers do not contain: keys in a file leave no pause, so the idle work
-after a window switch is not in `fm.tab`; the copies and the idle row read their
+after a window switch is not in `fm.tab`; the copies, the archives and the idle row read their
 keys from a FIFO kfm waits on, with timed reads as at a terminal, but it is no
 terminal; `fm.start*` have no terminal to set up and read no settings; the files
 were made moments before, so the disk itself is not in the numbers, but the

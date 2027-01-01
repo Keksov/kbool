@@ -85,8 +85,10 @@
 #                     fm.tab, fm.ins, fm.open.1k / .10k (.first: the first open),
 #                     fm.open.100k (.esc: an Esc meanwhile; Linux only, in the
 #                     first round only), fm.sort.size.10k, fm.copy.1k / .10k
-#                     with `cp -r` beside them (.cp), fm.idle.cpu (CPU per 10 s
-#                     without a key); then the derived rows (kfm's own start
+#                     with `cp -r` beside them (.cp), fm.arc.open.* (Enter on a
+#                     zip, a tar.gz), fm.arc.out / .in / .move.* (F5, F6: one
+#                     file out of an archive of 1 MB, into it), fm.idle.cpu (CPU
+#                     per 10 s without a key); then the derived rows (kfm's own start
 #                     over a bare bash, image / plain, copy against cp, and
 #                     against fvdlg / fvserve rows of the same run)
 # --n N      calls (call, drift), actions (fv, fvviews) or records (tpipe) per
@@ -110,7 +112,7 @@ IMG_CASES=(img-hit img-chain img-check img-miss img-alt img-forks img-body)
 FVDLG_CASES=(dlg-proc dlg-miss dlg-inproc)
 SRV_CASES=(srv-start srv-active srv-quiet srv-python)
 TP_CASES=(tp-each tp-count tp-tolist tp-bare)
-KFM_CASES=(fm-start fm-paint-80 fm-paint-200 fm-keys fm-open fm-open-100k fm-copy-1k fm-copy-10k fm-shellout fm-idle)
+KFM_CASES=(fm-start fm-paint-80 fm-paint-200 fm-keys fm-open fm-open-100k fm-copy-1k fm-copy-10k fm-arc-open fm-arc-copy fm-shellout fm-idle)
 
 die() { echo "bench.sh: $*" >&2; exit 2; }
 

@@ -79,6 +79,19 @@
 #                                  before kfm's and one after it
 #   fm-copy-10k   fm.copy.10k, .cp the same with 100 x 100 files; not on the
 #                                  Windows runtimes (a note)
+#   fm-arc-open   fm.arc.open.zip.1k, fm.arc.open.tgz.1k, fm.arc.open.zip.10k
+#                                  Enter on an archive of that many files -> the
+#                                  panel painted: one open, after an untimed one
+#                 fm.arc.open.zip.1k.first
+#                                  the first archive since kfm's start: its
+#                                  plugin and the archive unit are loaded too
+#   fm-arc-copy   an archive of 50 files of 20,000 bytes, kfm told of one (an
+#                 untimed round of each first) -> the job done, the panels read:
+#                 fm.arc.out.tgz, .zip    F5, Enter: out of it
+#                 fm.arc.in.tgz, .zip     F5, Enter: a 51st file into it
+#                 fm.arc.move.tgz         F6, Enter: out of it, and deleted there
+#                                  The archive is a fresh copy of the first one
+#                                  before each (fm-arc-*: the keys from a FIFO)
 #   fm-shellout   no row: a note saying what a headless run cannot measure
 #   fm-idle       fm.idle.cpu      kfm's CPU time (user + system, `times`) in
 #                                  10 s without a key (fm-copy-*, fm-idle: the
@@ -100,7 +113,7 @@ N=${3:-10}
 KB_W=80 KB_H=24
 case $CASE in
     fm-paint-200) KB_W=200 KB_H=50 ;;
-    fm-start|fm-paint-80|fm-keys|fm-open|fm-open-100k|fm-copy-1k|fm-copy-10k|fm-shellout|fm-idle) ;;
+    fm-start|fm-paint-80|fm-keys|fm-open|fm-open-100k|fm-copy-1k|fm-copy-10k|fm-arc-open|fm-arc-copy|fm-shellout|fm-idle) ;;
     *) echo "kfmcases.sh: unknown case '$CASE'" >&2; exit 2 ;;
 esac
 if [[ ! -f $ROOT/bin/kfm || ! -f $ROOT/kcl/fv.fm/fv.fm.sh ]]; then
@@ -119,6 +132,11 @@ case $CASE in
     fm-copy-10k)
         (( ! KB_WIN )) || { echo "# fm.copy.10k: not measured on the Windows runtimes (the fixture, four copies and their removal are 50,000 files; fm.copy.1k is)"; exit 0; } ;;
 esac
+
+if [[ $CASE == fm-arc-* ]] && { [[ ! -f $ROOT/kcl/fv.fmarc/fv.fmarc.sh ]] || ! grep -q '^fv\.fm\._unOut()' "$ROOT/kcl/fv.fm/fv.fm.sh"; }; then
+    echo "# note: this kfm does not know archives, or cannot copy out of them (an older one): $CASE not measured"
+    exit 0
+fi
 
 ROOT=$(cd "$ROOT" && pwd) || exit 2
 unset -v KBOOL_IMAGE KBOOL_IMAGE_DIR KBOOL_IMAGE_CHECK KBOOL_IMAGE_CHAIN KBOOL_IMAGE_LAZY VERBOSE_KKLASS __KK_IMG_BGLIMIT \
@@ -214,6 +232,66 @@ kb_files() {
         if [[ ${4-} == empty ]]; then : > "$1/$n" || kb_die "cannot write $1/$n"
         else printf '%s' "${KB_PAD:0:k}" > "$1/$n" || kb_die "cannot write $1/$n"; fi
     done
+}
+
+# kb_le N BYTES -> REPLY = N, the lowest byte first, as `\xHH` for printf
+kb_le() {
+    local n=$1 i h
+    REPLY=''
+    for (( i = 0; i < $2; i++ )); do printf -v h '\\x%02x' $(( n & 255 )); REPLY+=$h n=$(( n >> 8 )); done
+}
+# kb_zip FILE FORMAT COUNT BODY CRC -- a zip written here, for no tool is on every
+# host: COUNT files `printf FORMAT 1…COUNT` (all names of one length), not
+# packed, each with the text BODY, whose CRC-32 is CRC
+kb_zip() {
+    local i n o=0 c a z nl
+    local -a dir=()
+    # shellcheck disable=SC2059
+    printf -v n "$2" 1
+    nl=${#n}
+    kb_le "$5" 4; c=$REPLY; kb_le "${#4}" 4; c+=$REPLY$REPLY; kb_le "$nl" 2; c+=$REPLY
+    # (version 2.0, no flags, stored, 2026-07-01 08:00)
+    a='\x14\x00\x00\x00\x00\x00\x00\x40\xe1\x5c'$c'\x00\x00'
+    z='PK\x01\x02\x14\x03'$a'\x00\x00\x00\x00\x00\x00\x00\x00\xa4\x81'
+    {
+        for (( i = 1; i <= $3; i++ )); do
+            # shellcheck disable=SC2059
+            printf -v n "$2" "$i"
+            # shellcheck disable=SC2059
+            printf 'PK\x03\x04'"$a"
+            printf '%s%s' "$n" "$4"
+            kb_le "$o" 4
+            dir+=("$z$REPLY$n")
+            o=$(( o + 30 + nl + ${#4} ))
+        done
+        # shellcheck disable=SC2059
+        for i in "${dir[@]}"; do printf "$i"; done
+        kb_le "$3" 2; c='PK\x05\x06\x00\x00\x00\x00'$REPLY$REPLY
+        kb_le $(( $3 * (46 + nl) )) 4; c+=$REPLY; kb_le "$o" 4
+        # shellcheck disable=SC2059
+        printf "$c$REPLY"'\x00\x00'
+    } > "$1" || kb_die "cannot write $1"
+}
+# kb_text [crc] -> KB_TX = 20,000 hex digits, no two texts alike (packed they
+# are half of it); with crc KB_CRC = its CRC-32
+kb_text() {
+    local i j h c=$(( 0xffffffff )) k
+    local -a w=() t=()
+    for (( i = 0; i < 2500; i++ )); do printf -v h '%08x' "$SRANDOM"; w+=("$h"); done
+    printf -v KB_TX '%s' "${w[@]}"
+    [[ -n ${1-} ]] || return 0
+    for (( i = 0; i < 256; i++ )); do
+        k=$i
+        for (( j = 0; j < 8; j++ )); do k=$(( k & 1 ? (k >> 1) ^ 0xedb88320 : k >> 1 )); done
+        t+=("$k")
+    done
+    for h in "${w[@]}"; do
+        for (( j = 0; j < 8; j++ )); do
+            k=$(( 16#${h:j:1} ))
+            c=$(( (c >> 8) ^ t[(c ^ (k < 10 ? 48 + k : 87 + k)) & 255] ))
+        done
+    done
+    KB_CRC=$(( c ^ 0xffffffff ))
 }
 
 # ---- fm-start -----------------------------------------------------------------------
@@ -344,7 +422,7 @@ for f in fv.fm.main fv.fm._load fv.fm._push fv.fm._pull fv.fm._act fv.fm._markAl
     fv.views._virt fv.views._showNow fv.video.updateScreen fv.drivers.getEvent fv.keyboard.flush; do
     declare -F "$f" >/dev/null || { echo "# note: no $f in this kcl (an older kfm): $CASE not measured"; exit 0; }
 done
-K_F10=$'\e[21~' K_F9=$'\e[20~' K_F5=$'\e[15~' K_ESC=$'\e[27u' K_DOWN=$'\e[B' K_PGDN=$'\e[6~' K_INS=$'\e[2~'
+K_F10=$'\e[21~' K_F9=$'\e[20~' K_F5=$'\e[15~' K_F6=$'\e[17~' K_ESC=$'\e[27u' K_DOWN=$'\e[B' K_PGDN=$'\e[6~' K_INS=$'\e[2~'
 
 # kb_run KEYS [FD] -- one Run of kfm's application over KEYS + F10; T its
 # microseconds, KB_END its end. With FD the keys are written into that FIFO instead of the file
@@ -666,6 +744,112 @@ kb_copy() {
     kb_row "$label.cp" $(( a + T )) 2
 }
 
+# kb_can KIND WHAT ROW... -- rc 0: the archive unit can do that here; else each
+# ROW gets a note. (Asked in a process of its own, for it loads the units)
+kb_can() {
+    local w='' r
+    for r in awk od sed find xargs; do [[ -n $(type -P "$r") ]] || w="no $r"; done
+    [[ -n $w ]] || w=$( { fv.fm._plLoad arc || { echo 'the plugin cannot be loaded'; exit 0; }
+        RESULT=''; tarchive.can "$1" "$2" > /dev/null || echo "${RESULT:-no}"; } 2>/dev/null )
+    [[ -n $w ]] || return 0
+    w=${w//$'\n'/ }
+    for r in "${@:3}"; do echo "# $r: not measured here: $w"; done
+    return 1
+}
+# kb_ends FUNCTION -- F10 comes when it has returned
+kb_ends() {
+    eval "kb_o_$(declare -f "$1")"
+    eval "$1() { local r=0; kb_o_$1 \"\$@\" || r=\$?; KB_CPN=\$(( KB_CPN + 1 )); printf '%s' \"\$K_F10\" >&\"\$KB_KW\"; return \"\$r\"; }"
+}
+# kb_arc N NAME COUNT -- panel N shows the archive NAME of KB_T/arc, COUNT files
+kb_arc() {
+    local -n kb_or=__FMFV_${1}_ord
+    KB_WHY="panel $1 shows '${__FV_FM_PL[$1]}:${__FV_FM_PD[$1]}', ${#kb_or[@]} rows"
+    [[ ${__FV_FM_PL[$1]} == arc && ${__FV_FM_PD[$1]} == *"/arc/$2"* ]] && (( ${#kb_or[@]} == $3 + 1 )) && kb_seen "$1"
+}
+# kb_arcopen LABEL NAME COUNT [first] -- see fm-arc-open above
+kb_arcopen() {
+    local i
+    for i in 0 1; do
+        kb_load 0 "$KB_T/arc" "$2"
+        kb_at 0; [[ ${__FMFV_0_dn[${REPLY% *}]-} == "$2" ]] || kb_die "$1: the focus is not on $2"
+        KB_CPN=0
+        kb_run $'\r' "$KB_KW"
+        (( KB_CPN == 1 )) || kb_die "$1: Enter did nothing"
+        kb_arc 0 "$2" "$3" || kb_die "$1: the archive is not there: $KB_WHY"
+        if (( i )); then kb_row "$1" $(( T - B )) 1
+        elif [[ -n ${4-} ]]; then kb_row "$1.first" $(( T - B )) 1; fi
+    done
+}
+# kb_arcdo out|in|move KIND FILE -- see fm-arc-copy above; FILE the archive
+kb_arcdo() {
+    local i l=fm.arc.$1.$2 f=$KB_T/arc/$3 n=file07.txt k=$K_F5 a=0 c=50 x
+    local -a ls=()
+    case $1 in in) n=new.txt a=1 c=51 ;; move) k=$K_F6 c=49 ;; esac
+    for i in 0 1; do
+        # (out of the plugin first: nobody has the archive open when it is replaced)
+        kb_load 0 "$KB_T/from"
+        kb_load 1 "$KB_T/to"
+        rm -f -- "$KB_T/to/file07.txt" && cp "$KB_T/first/$3" "$f" || kb_die "$l: the archive cannot be put back"
+        fv.fm._plOpen "$a" arc "$f" || kb_die "$l: the archive does not open"
+        kb_active; [[ $REPLY == 0 ]] || fv.views.select "${__FV_FM_W[0]}"
+        fv.fm._focus 0 "$n" || kb_die "$l: no $n in the panel"
+        kb_settle
+        kb_arc "$a" "$3" 50 || kb_die "$l: before the key $KB_WHY"
+        KB_CPN=0
+        kb_run "$k"$'\r' "$KB_KW"
+        (( KB_CPN == 1 )) || kb_die "$l: the key did nothing"
+        (( ! ${#__FV_FM_EP[@]} )) || kb_die "$l: the job reported ${__FV_FM_EP[*]-} ${__FV_FM_EM[*]-}"
+        kb_arc "$a" "$3" "$c" || kb_die "$l: after it $KB_WHY"
+        local -n kb_an=__FMFV_${a}_name
+        x=" ${kb_an[*]} "
+        if [[ $1 == move ]]; then [[ $x != *" $n "* ]]; else [[ $x == *" $n "* ]]; fi || kb_die "$l: $n in the archive: not as it should be"
+        if (( ! a )); then
+            if [[ $2 == zip ]]; then x=$KB_T/from/new.txt; else x=$KB_T/from/$n; fi
+            [[ $(< "$KB_T/to/$n") == "$(< "$x")" ]] || kb_die "$l: what came out is not $n"
+        fi
+        shopt -s nullglob dotglob
+        ls=("$KB_T/arc"/* "$KB_T/to"/*)
+        shopt -u nullglob dotglob
+        (( ${#ls[@]} == KB_ARCS + 1 - a )) || kb_die "$l: something is left: ${ls[*]}"
+        if (( i )); then kb_row "$l" $(( T - B )) 1; fi
+    done
+}
+# kb_arcs -- the two cases. B first, as kb_copy
+kb_arcs() {
+    local f=''
+    kb_fifo
+    kb_ends fv.fm._enter
+    kb_ends fv.fm._copy
+    kb_until 900
+    KB_CPN=0 B=0
+    kb_run "$K_F10" "$KB_KW"; B=$T
+    kb_run "$K_F10" "$KB_KW"; if (( T < B )); then B=$T; fi
+    if [[ $CASE == fm-arc-open ]]; then
+        f=first
+        if kb_can zip list fm.arc.open.zip.1k fm.arc.open.zip.10k; then kb_arcopen fm.arc.open.zip.1k z1k.zip 1000 first; kb_arcopen fm.arc.open.zip.10k z10k.zip 10000; f=''; fi
+        if [[ -n $KB_TAR ]] && kb_can tar.gz list fm.arc.open.tgz.1k; then kb_arcopen fm.arc.open.tgz.1k t1k.tar.gz 1000 ${f:+"$f"}; fi
+        return 0
+    fi
+    for f in _plPut _plMove; do declare -F "fv.fm.$f" > /dev/null || echo "# note: no fv.fm.$f in this kcl (an older kfm): a part of $CASE is not measured"; done
+    if [[ -n $KB_TAR ]] && kb_can tar.gz extract fm.arc.out.tgz; then kb_arcdo out tgz t.tar.gz; fi
+    if kb_can zip extract fm.arc.out.zip; then kb_arcdo out zip z.zip; fi
+    if declare -F fv.fm._plPut > /dev/null; then
+        if [[ -n $KB_TAR ]] && kb_can tar.gz add fm.arc.in.tgz; then kb_arcdo in tgz t.tar.gz; fi
+        if kb_can zip add fm.arc.in.zip; then kb_arcdo in zip z.zip; fi
+    fi
+    if [[ -n $KB_TAR ]] && declare -F fv.fm._plMove > /dev/null && kb_can tar.gz delete fm.arc.move.tgz; then kb_arcdo move tgz t.tar.gz; fi
+}
+# kb_tgz FILE DIR NAME... -- those of DIR packed by the tar that kfm takes, too; KB_TAR
+# = '' and a note when there is none
+kb_tgz() {
+    local RESULT=''
+    KB_TAR=''
+    if kk.uses ktool && ktool.gnu tar && type -P gzip > /dev/null; then KB_TAR=$RESULT
+    else echo "# the .tgz rows of $CASE: not measured here: no GNU tar or no gzip"; return 0; fi
+    ( cd "$2" && "$KB_TAR" -cf - -- "${@:3}" | gzip -c > "$1" ) 2>>"$KB_ERR" || kb_die "$1 cannot be packed"
+}
+
 # kb_cpu -> REPLY = this process's CPU time so far, user + system, in us (`times`:
 # the shell's own line, not its children's)
 kb_cpu() {
@@ -715,7 +899,7 @@ kb_body() {
     (( KB_PG >= 10 )) || kb_die "a page of $KB_PG rows"
     # (the first paint, its idle work, the boxes' and keys' first use)
     case $CASE in
-        fm-copy-*|fm-idle) kb_run '' ;;
+        fm-copy-*|fm-arc-*|fm-idle) kb_run '' ;;
         *) kb_run ''; kb_settle; kb_run "$K_DOWN" ;;
     esac
     case $CASE in
@@ -770,6 +954,7 @@ kb_body() {
             kb_esc fm.open.100k.esc n100k 100000 ;;
         fm-copy-1k) kb_copy fm.copy.1k 10 ;;
         fm-copy-10k) kb_copy fm.copy.10k 100 ;;
+        fm-arc-*) kb_arcs ;;
         fm-idle) kb_idle ;;
     esac
     KB_BODY=1
@@ -805,6 +990,32 @@ case $CASE in
         KB_D1=$KB_T/from KB_D2=$KB_T/to
         mkdir "$KB_D2" || kb_die "cannot make $KB_D2"
         if [[ $CASE == fm-copy-1k ]]; then kb_tree "$KB_D1/src" 10; else kb_tree "$KB_D1/src" 100; fi ;;
+    fm-arc-*)
+        # (the jobs of the plugin: their files in this temp folder, too)
+        mkdir "$KB_T/arc" "$KB_T/first" "$KB_T/to" "$KB_T/from" "$KB_T/jobs" || kb_die 'cannot make the folders'
+        export TMPDIR=$KB_T/jobs
+        KB_D1=$KB_T/from KB_D2=$KB_T/to
+        if [[ $CASE == fm-arc-open ]]; then
+            # (0x8cdc1683: the CRC-32 of an `x`)
+            kb_zip "$KB_T/arc/z1k.zip" 'report%05d.txt' 1000 x 0x8cdc1683
+            kb_zip "$KB_T/arc/z10k.zip" 'report%05d.txt' 10000 x 0x8cdc1683
+            kb_files "$KB_T/from" 'report%05d.txt' 1000
+            kb_tgz "$KB_T/arc/t1k.tar.gz" "$KB_T/from" report{00001..01000}.txt
+        else
+            for (( k = 1; k <= 50; k++ )); do
+                kb_text
+                printf -v f 'file%02d.txt' "$k"
+                printf '%s' "$KB_TX" > "$KB_T/from/$f" || kb_die "cannot write $f"
+            done
+            kb_tgz "$KB_T/first/t.tar.gz" "$KB_T/from" file{01..50}.txt
+            # (in the zip, where each file is for itself, one text for all of them)
+            kb_text crc
+            printf '%s' "$KB_TX" > "$KB_T/from/new.txt" || kb_die 'cannot write new.txt'
+            kb_zip "$KB_T/first/z.zip" 'file%02d.txt' 50 "$KB_TX" "$KB_CRC"
+            cp "$KB_T/first"/* "$KB_T/arc/" || kb_die 'cannot copy the archives'
+            KB_ARCS=1
+            if [[ -n $KB_TAR ]]; then KB_ARCS=2; fi
+        fi ;;
 esac
 
 # the application's Run, once: kb_body instead, then Run with F10 (kfm's own end)
