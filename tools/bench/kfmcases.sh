@@ -133,7 +133,8 @@ case $CASE in
         (( ! KB_WIN )) || { echo "# fm.copy.10k: not measured on the Windows runtimes (the fixture, four copies and their removal are 50,000 files; fm.copy.1k is)"; exit 0; } ;;
 esac
 
-if [[ $CASE == fm-arc-* ]] && { [[ ! -f $ROOT/kcl/fv.fmarc/fv.fmarc.sh ]] || ! grep -q '^fv\.fm\._unOut()' "$ROOT/kcl/fv.fm/fv.fm.sh"; }; then
+# (kfm is one file in older trees, several since 2027-01)
+if [[ $CASE == fm-arc-* ]] && { [[ ! -f $ROOT/kcl/fv.fmarc/fv.fmarc.sh ]] || ! cat "$ROOT"/kcl/fv.fm/fv.fm*.sh | grep -c '^fv\.fm\._unOut()' >/dev/null; }; then
     echo "# note: this kfm does not know archives, or cannot copy out of them (an older one): $CASE not measured"
     exit 0
 fi
