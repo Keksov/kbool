@@ -17,6 +17,13 @@ point at the change for readers who want the diff.
 
 ## Unreleased
 
+### ktests: a hung start of a test file (2027-01-01)
+
+* On Git-bash a fresh bash sometimes hangs before its first command, and the whole suite stood
+  until the gate's time limit. The runner now ends such a shell after 60 s and starts the file
+  once more; a second hang is a failure with its reason. A file that has begun is never stopped
+  or repeated. The gate's table and the CI summary name the file (`hung start: NAME`).
+
 ### CI: no second run for a tested commit (2027-01-01)
 
 * A push to `main` of a commit on which a whole manual run of `ci.yml` is green already ends in

@@ -53,7 +53,7 @@ partial=$(sh "$(dirname "$0")/partial.sh")
     [ -z "$partial" ] || echo "**$partial**"
     echo '```'
     if [ -f "$prog" ]; then
-        grep -hE '^gate [0-9]|^ *\[FAIL\]|FLAKY|^__GATE__' "$prog" 2>/dev/null | tail -40
+        grep -hE '^gate [0-9]|^ *\[FAIL\]|FLAKY|hung start: |^__GATE__' "$prog" 2>/dev/null | tail -40
     else
         echo "no progress.txt in '$out'"
     fi
