@@ -13,12 +13,14 @@
 #         the remote `main` is the main folder, `origin` is GitHub.
 # update  merges the main folder's `main` into each repository of the copy, the
 #         submodules first. A conflict stops it: resolve, commit, run it again.
-# land    fast-forwards the main folder's `main` branches, kbool last. Everything
-#         is checked before the first one moves; a main folder that has commits
-#         the copy lacks is refused (update first, run the tests again).
+# land    fast-forwards the main folder's `main` branches, kbool last. What
+#         that can be seen beforehand is checked before the first one moves; a main
+#         folder that has commits the copy lacks is refused (update first, run the
+#         tests again). Should one still fail, land says which have moved; run it
+#         again when the cause is gone.
 #
-# The main folder's uncommitted files are never touched: land refuses when the
-# copy changed a file that is changed there.
+# The main folder's files that are not committed are never touched: land refuses
+# when the copy changed a file that is changed there, or is not in git there.
 # rc 0 = done; 1 = refused or a conflict, the reason on stderr; 2 = usage.
 set -u
 
@@ -73,9 +75,10 @@ make_copy() {
     printf 'made %s, branch %s\n' "$copy" "$branch"
 }
 
-# the copy is there, each repository on its branch with nothing uncommitted
+# check_copy [land] : the copy is there, each repository on its branch with nothing
+# uncommitted; for land no new file either that was never added
 check_copy() {
-    local r b
+    local r b f
     [[ -d $copy ]] || die "no copy $copy"
     for r in "${ALL[@]}"; do
         b=$(git -C "$copy/$r" symbolic-ref -q --short HEAD)
@@ -83,14 +86,17 @@ check_copy() {
         # in kbool a submodule's newer commit is not an uncommitted file here
         [[ -z $(git -C "$copy/$r" status --porcelain --untracked-files=no --ignore-submodules=all) ]] ||
             die "$(label "$r") of the copy has uncommitted changes"
+        [[ ${1-} == land ]] || continue
+        f=$(git -C "$copy/$r" ls-files --others --exclude-standard)
+        [[ -z $f ]] || die "$(label "$r") of the copy has files that are not in git: ${f//$'\n'/, }"
     done
 }
 
 update_copy() {
-    local r tip out left
+    local r tip out left news=''
     check_copy
     for r in "${ALL[@]}"; do
-        git -C "$copy/$r" fetch -q main main:refs/remotes/main/main || die "$(label "$r"): fetch failed"
+        git -C "$copy/$r" fetch -q main +main:refs/remotes/main/main || die "$(label "$r"): fetch failed"
     done
     for r in "${SUBS[@]}"; do
         tip=$(sha "$copy/$r" refs/remotes/main/main)
@@ -101,6 +107,7 @@ update_copy() {
         out=$(git -C "$copy/$r" merge -m "Merge the main folder's main into $branch" "$tip" 2>&1) ||
             { printf '%s\n' "$out" >&2; die "$r: resolve it in $copy/$r, commit, run update again"; }
         printf '%-7s merged %s\n' "$r" "${tip:0:7}"
+        news=1
     done
     tip=$(sha "$copy" refs/remotes/main/main)
     if has "$copy" "$tip" HEAD; then
@@ -115,17 +122,23 @@ update_copy() {
                 { printf '%s\n' "$out" >&2; die "kbool: resolve it in $copy, commit, run update again"; }
         fi
         printf '%-7s merged %s\n' kbool "${tip:0:7}"
+        news=1
     fi
-    printf 'updated; run the tests again before land\n'
+    if [[ $news ]]; then printf 'updated; run the tests again before land\n'
+    else printf 'the copy has all of it already\n'; fi
 }
 
 land_copy() {
-    local r old new f n
+    local r old new f n p s
     local -A to=()
-    check_copy
+    check_copy land
     for r in "${ALL[@]}"; do
         n=$(label "$r")
         [[ $(git -C "$here/$r" symbolic-ref -q --short HEAD) == main ]] || die "$n of $here is not on main"
+        for p in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply index.lock; do
+            p=$(cd "$here/$r" && git rev-parse --path-format=absolute --git-path "$p") || exit 1
+            [[ ! -e $p ]] || die "$n of $here is in the middle of something: $p"
+        done
         old=$(sha "$here/$r" HEAD)
         new=$(sha "$copy/$r" HEAD)
         git -C "$here/$r" fetch -q "$copy/$r" "$branch" || die "$n: fetch failed"
@@ -133,8 +146,19 @@ land_copy() {
         [[ $r == . || $(git -C "$copy" rev-parse "HEAD:$r") == "$new" ]] ||
             die "kbool of the copy does not name $r's last commit ${new:0:7}: commit the bump first"
         while IFS= read -r -d '' f; do
-            [[ -z $(git -C "$here/$r" status --porcelain --ignore-submodules=all -- "$f") ]] ||
+            # (stderr: a warning for a folder that is not there yet)
+            s=$(git -C "$here/$r" status --porcelain --ignored --ignore-submodules=all -- "$f" 2>/dev/null) ||
+                die "$n: git status of $f failed in $here"
+            [[ -z $s ]] ||
                 die "$n: $f is changed in $here and not committed"
+            # a file there, not in git, where the copy has a folder
+            p=$f
+            while [[ $p == */* ]]; do
+                p=${p%/*}
+                [[ ! -e $here/$r/$p || -d $here/$r/$p ]] ||
+                    [[ -z $(git -C "$here/$r" status --porcelain --ignored -- "$p") ]] ||
+                    die "$n: $p is a file in $here and not committed"
+            done
         done < <(git -C "$here/$r" diff --name-only --no-renames -z "$old" "$new")
         to[$n]=$new
     done

@@ -20,8 +20,9 @@ It works from the main folder and from a copy alike.
 2. Work and commit in the copy, a submodule first, then the bump in its kbool.
 3. Before the end: `update`. On a conflict, resolve it in the copy, commit, run `update` again. When a submodule got a
    merge, kbool of the copy needs a bump. When anything new came in, run the tests again.
-4. `land`. It refuses, before anything moves, when the main folder has newer commits, when the bump is missing, or when a
-   file it would change is changed and not committed in the main folder.
+4. `land`. It refuses, before anything moves, when the main folder has newer commits, when the bump is missing, when the
+   copy has a file that was never added to git, or when a file it would change is changed and not committed in the main
+   folder. It does not know whether the tests were run.
 5. Tell the other sessions that `main` has moved. They run `update` when it suits them.
 
 `land` does not push. GitHub `main` needs the owner's own go, as before.
