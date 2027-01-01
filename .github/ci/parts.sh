@@ -33,9 +33,9 @@ kcl/fv.fm/fileops|750|220
 kcl/fv.bookmarks|420|290
 ktests|410|90
 kcl/fv.dlg|380|215
-kcl/tarchive|380|65
+kcl/tarchive|490|70
 kkore|225|190
-kcl/fv.fmarc|330|165
+kcl/fv.fmarc|810|260
 kcl/fv.views|180|120
 kcl/fv.video|155|90
 kcl/fv.serve|130|90
