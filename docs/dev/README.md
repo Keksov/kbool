@@ -44,6 +44,8 @@ whole history.
 
 In this repo (the root):
 
+- [SESSION_COPIES.md](SESSION_COPIES.md) — a copy of the repositories for each work
+  session: the script, the order of work, the rules.
 - [PORTING.md](PORTING.md) — the portability analysis (other platforms).
 - [launch/](launch/) — the analysis behind the public launch (inventories,
   triage tables, probes).
