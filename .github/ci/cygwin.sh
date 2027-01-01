@@ -35,6 +35,8 @@ bash --version | sed -n 1p
 sh .github/ci/pyprobe.sh
 bash .github/ci/readprobe.sh
 sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd || fail "an archive tool is missing"
+sh .github/ci/sshtools.sh -m || fail "ssh or sshd is missing"
+export KT_SSHD_MUST=1
 for t in sed gawk grep nc; do
     printf '%-5s %s\n' "$t" "$(cygcheck -f "$(command -v "$t")" 2>/dev/null)"
 done

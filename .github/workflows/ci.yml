@@ -235,7 +235,7 @@ jobs:
         if: matrix.image == ''
         run: |
           sudo apt-get update
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y gawk netcat-openbsd socat locales 7zip unzip bzip2 xz-utils zstd
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y gawk netcat-openbsd socat locales 7zip unzip bzip2 xz-utils zstd openssh-client openssh-server
           sudo locale-gen en_US.UTF-8 de_DE.UTF-8 ru_RU.UTF-8
           . /etc/os-release; echo "$PRETTY_NAME"
           for t in bash ls od head tail sed awk grep find nc; do
@@ -244,6 +244,7 @@ jobs:
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
           sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd
+          sh .github/ci/sshtools.sh -m
 
       - name: gate
         id: gate
@@ -256,6 +257,7 @@ jobs:
           echo "out=$out" >> "$GITHUB_OUTPUT"
           set +e
           if [ -z "$IMAGE" ]; then
+            export KT_SSHD_MUST=1
             if suites=$(sh .github/ci/suites.sh); then
               # shellcheck disable=SC2086 # suites: validated words, split on purpose
               bash ktests/tools/gate.sh --out "$out" --rerun-failed 1 --timeout 2100 $suites
@@ -379,6 +381,8 @@ jobs:
           sh .github/ci/pyprobe.sh
           bash .github/ci/readprobe.sh
           if [ "$GNUBIN" = yes ]; then sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd; else sh .github/ci/arctools.sh; fi
+          sh .github/ci/sshtools.sh -m
+          export KT_SSHD_MUST=1
           set +e
           if suites=$(sh .github/ci/suites.sh); then
             # shellcheck disable=SC2086 # suites: validated words, split on purpose
@@ -516,12 +520,13 @@ jobs:
             if [ '${{ matrix.slug }}' = gnu ]; then arc='tar 7z unzip gzip bzip2 xz zstd'; fi
             # shellcheck disable=SC2086 # words, split on purpose
             sh .github/ci/arctools.sh $arc || exit 5
+            sh .github/ci/sshtools.sh -m || exit 5
             rc=5
             if ! suites=$(sh .github/ci/suites.sh); then
               rc=2
             elif rm -rf /home/kb/kbool && cp -a "$ws" /home/kb/kbool && chown -R kb:kb /home/kb/kbool; then
               # (suites: validated words — letters, digits, _ . / - — safe inside the command)
-              su -m kb -c "export HOME=/home/kb USER=kb LOGNAME=kb; cd /home/kb/kbool && /usr/local/bin/bash ktests/tools/gate.sh --out /home/kb/gate-out --rerun-failed 1 --timeout 1500 $suites"
+              su -m kb -c "export HOME=/home/kb USER=kb LOGNAME=kb KT_SSHD_MUST=1; cd /home/kb/kbool && /usr/local/bin/bash ktests/tools/gate.sh --out /home/kb/gate-out --rerun-failed 1 --timeout 1500 $suites"
               rc=$?
             else
               echo "run: cannot copy the workspace to /home/kb/kbool"
@@ -634,7 +639,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: socat unzip
+          install: socat unzip openssh
 
       - name: gate (git-bash)
         if: matrix.slug == 'git-bash'
@@ -659,6 +664,10 @@ jobs:
           sh .github/ci/pyprobe.sh
           "$GBASH" .github/ci/readprobe.sh
           sh .github/ci/arctools.sh tar 7z unzip gzip
+          # the server is the private MSYS2's: Git for Windows has the client alone
+          KT_SSHD="$(cygpath -u "$M2LOC")/usr/bin/sshd.exe"
+          export KT_SSHD KT_SSHD_MUST=1
+          sh .github/ci/sshtools.sh -m
           set +e
           "$KCL_SOCAT" -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
@@ -677,7 +686,7 @@ jobs:
           msystem: MSYS
           update: false
           path-type: minimal
-          install: git socat gawk diffutils findutils grep sed curl openssl perl util-linux p7zip unzip bzip2 xz zstd
+          install: git socat gawk diffutils findutils grep sed curl openssl perl util-linux p7zip unzip bzip2 xz zstd openssh
 
       - name: gate (msys2)
         if: matrix.slug == 'msys2'
@@ -692,6 +701,8 @@ jobs:
           sh .github/ci/pyprobe.sh
           /usr/bin/bash .github/ci/readprobe.sh
           sh .github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd
+          sh .github/ci/sshtools.sh -m
+          export KT_SSHD_MUST=1
           set +e
           socat -V 2>&1 | sed -n 2p
           if suites=$(sh .github/ci/suites.sh); then
@@ -710,7 +721,7 @@ jobs:
         id: cyg
         uses: cygwin/cygwin-install-action@5a1b0cd107181fa6bb6bf3f90d500f4fb3132f18 # v7
         with:
-          packages: git netcat openssl p7zip unzip bzip2 xz zstd
+          packages: git netcat openssl p7zip unzip bzip2 xz zstd openssh
           add-to-path: false
 
       # started from Git-bash (as on the maintainer's machine); cygwin.sh sets a Cygwin-only PATH

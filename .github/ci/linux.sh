@@ -33,14 +33,14 @@ fi
 case $pm in
     apk)
         # apk.sh GNU list, unchanged from L5.0 (bash itself is the image's, /usr/local/bin)
-        PKGS="git coreutils sed grep findutils diffutils gawk procps-ng util-linux perl curl openssl netcat-openbsd socat tzdata tar 7zip unzip bzip2 xz zstd"
+        PKGS="git coreutils sed grep findutils diffutils gawk procps-ng util-linux perl curl openssl netcat-openbsd socat tzdata tar 7zip unzip bzip2 xz zstd openssh"
         # shellcheck disable=SC2086
         retry apk add --no-cache $PKGS || fail "apk add failed"
         adduser -D -s /usr/local/bin/bash kb || fail "adduser kb failed"
         ;;
     apt)
         # apt.sh CORE + socat
-        PKGS="bash git coreutils sed grep findutils diffutils gawk procps util-linux perl curl openssl netcat-openbsd tzdata locales socat 7zip unzip bzip2 xz-utils zstd"
+        PKGS="bash git coreutils sed grep findutils diffutils gawk procps util-linux perl curl openssl netcat-openbsd tzdata locales socat 7zip unzip bzip2 xz-utils zstd openssh-client openssh-server"
         export DEBIAN_FRONTEND=noninteractive
         retry apt-get update || fail "apt-get update failed"
         # shellcheck disable=SC2086
@@ -66,7 +66,7 @@ case $pm in
         ;;
     dnf)
         # dnf.sh CORE + socat (the langpacks are in CORE)
-        PKGS="bash git-core coreutils sed grep findutils diffutils gawk procps-ng util-linux perl-interpreter perl-POSIX curl openssl nmap-ncat netcat tzdata glibc-langpack-en glibc-langpack-de glibc-langpack-ru socat 7zip unzip bzip2 xz zstd"
+        PKGS="bash git-core coreutils sed grep findutils diffutils gawk procps-ng util-linux perl-interpreter perl-POSIX curl openssl nmap-ncat netcat tzdata glibc-langpack-en glibc-langpack-de glibc-langpack-ru socat 7zip unzip bzip2 xz zstd openssh-clients openssh-server"
         # shellcheck disable=SC2086
         retry dnf install -y $PKGS || fail "dnf install failed"
         useradd -m -s /bin/bash kb || fail "useradd kb failed"
@@ -83,6 +83,14 @@ if [ -r /etc/os-release ]; then ( . /etc/os-release; echo "$PRETTY_NAME" ); fi
 sh /src/.github/ci/pyprobe.sh
 bash /src/.github/ci/readprobe.sh
 sh /src/.github/ci/arctools.sh tar 7z unzip gzip bzip2 xz zstd || fail "an archive tool is missing"
+# kcl/tremote: every image has an sshd; a login by password only where apt made the user (one family is enough)
+if [ "$pm" = apt ]; then
+    sh /src/.github/ci/sshtools.sh -m -u ktpass || fail "ssh or sshd is missing"
+    export KT_SSHD_USER=ktpass KT_SSHD_PORT=42090 KT_SSHD_PASS='kt pass %&"^word'
+else
+    sh /src/.github/ci/sshtools.sh -m || fail "ssh or sshd is missing"
+fi
+export KT_SSHD_MUST=1
 
 set +e
 # GATE_SUITES (docker run -e): the manual run's suites; suites.sh validates them (letters,
