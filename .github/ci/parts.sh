@@ -27,7 +27,7 @@ TARGET=1500
 # is the slow one of the others). They only balance the parts: a wrong number makes a run
 # longer, never leaves a test out. A suite that is not here counts as the last line.
 # The rows but Windows and Alpine 5.1 need about 65 % of the second number (count).
-WEIGHTS='kcl/fv.fm|2010|1320
+WEIGHTS='kcl/fv.fm|2010|1600
 kcl|880|910
 kcl/fv.fm/fileops|750|220
 kcl/fv.bookmarks|420|290
@@ -35,7 +35,7 @@ ktests|410|90
 kcl/fv.dlg|380|215
 kcl/tarchive|380|65
 kkore|225|190
-kcl/fv.fmarc|310|95
+kcl/fv.fmarc|330|165
 kcl/fv.views|180|120
 kcl/fv.video|155|90
 kcl/fv.serve|130|90
