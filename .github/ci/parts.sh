@@ -38,6 +38,7 @@ kkore|225|190
 kcl/fv.fmarc|810|260
 kcl/fv.views|180|120
 kcl/fv.video|155|90
+kcl/tremote|180|75
 kcl/fv.serve|130|90
 kklass|125|30
 kcl/tjob|125|80
