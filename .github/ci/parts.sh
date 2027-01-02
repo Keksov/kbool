@@ -36,9 +36,10 @@ kcl/fv.dlg|380|215
 kcl/tarchive|490|70
 kkore|225|190
 kcl/fv.fmarc|810|260
+kcl/fv.fmsftp|270|100
 kcl/fv.views|180|120
 kcl/fv.video|155|90
-kcl/tremote|600|200
+kcl/tremote|270|60
 kcl/fv.serve|130|90
 kklass|125|30
 kcl/tjob|125|80
