@@ -39,7 +39,7 @@ kcl/fv.fmarc|810|260
 kcl/fv.fmsftp|270|100
 kcl/fv.views|180|120
 kcl/fv.video|155|90
-kcl/tremote|270|60
+kcl/tremote|410|90
 kcl/fv.serve|130|90
 kklass|125|30
 kcl/tjob|125|80
